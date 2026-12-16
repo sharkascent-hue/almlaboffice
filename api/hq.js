@@ -1,5 +1,5 @@
 /* ALM Lab HQ — the one server endpoint behind the app.
-   /api/hq?a=status|setup|login|logout|state|ops|chat|history|clearchat|ingest|import|lead */
+   /api/hq?a=status|setup|login|logout|state|ops|chat|history|clearchat|ingest|lead */
 import { emptyState, normalise, applyOps, newId, isYmd, ymd } from '../shared/core.js';
 import { AGENT_IDS } from '../shared/agents.js';
 import { storageReady, readDoc, writeDoc, updateDoc, deleteDoc } from './_lib/store.js';
@@ -101,20 +101,6 @@ export default async function handler(req, res) {
         out.clients = saved.clients.length; out.rev = saved.rev;
       }
       return send(res, 200, { ok: true, ...out });
-    }
-
-    /* ---- moving house: fill a brand-new store from an existing HQ. Refused once a password exists here. ---- */
-    if (a === 'import') {
-      if (!post) return send(res, 405, { error: 'POST only' });
-      if (!ingestAllowed(req)) return send(res, 401, { error: 'Not allowed' });
-      if (await loadAuth()) return send(res, 409, { error: 'This HQ already has an owner; nothing was imported.' });
-      const b = await readBody(req, 8_000_000);
-      const docs = b && b.docs && typeof b.docs === 'object' ? b.docs : null;
-      if (!docs) return send(res, 400, { error: 'Bad JSON' });
-      const allowed = ['state', 'ads', ...AGENT_IDS.map(id => 'chat-' + id), 'auth']; // auth last, so a half-finished import can be retried
-      const done = [];
-      for (const name of allowed) if (docs[name] && typeof docs[name] === 'object') { await writeDoc(name, docs[name]); done.push(name); }
-      return send(res, 200, { ok: true, imported: done });
     }
 
     const auth = await loadAuth();
