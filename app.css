@@ -240,3 +240,6 @@ details.fold[open] summary::after{content:'–'}
 .live-dot{width:10px;height:10px;border-radius:50%;background:var(--green);box-shadow:0 0 0 4px rgba(53,225,93,.18);flex:none;animation:pulse 1.8s infinite}
 @keyframes pulse{50%{box-shadow:0 0 0 7px rgba(53,225,93,.05)}}
 @media(prefers-reduced-motion:reduce){.live-dot{animation:none}}
+
+.brain{width:100%;min-height:42dvh;background:var(--bg);border:1.5px solid var(--line);border-radius:14px;padding:13px;font-size:15.5px;line-height:1.5;resize:vertical}
+.brain:focus{border-color:var(--green);outline:0}

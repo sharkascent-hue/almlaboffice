@@ -2,8 +2,8 @@
    Every change to the board is an "op" applied by applyOp(), so the phone,
    the laptop and the agents all change data the same way. */
 
-export const COLLECTIONS = ['habits', 'tasks', 'clients', 'leads', 'money', 'ideas', 'notes', 'reports', 'results'];
-const LIMITS = { habits: 40, tasks: 4000, clients: 400, leads: 4000, money: 8000, ideas: 500, notes: 500, reports: 400, results: 6000 };
+export const COLLECTIONS = ['habits', 'tasks', 'clients', 'leads', 'money', 'ideas', 'notes', 'reports', 'results', 'requests'];
+const LIMITS = { habits: 40, tasks: 4000, clients: 400, leads: 4000, money: 8000, ideas: 500, notes: 500, reports: 400, results: 6000, requests: 500 };
 
 export const AREAS = [
   { id: 'clients', label: 'Client work', color: '#35e15d' },
@@ -32,8 +32,8 @@ export const SERVICES = ['Facebook ads', 'Google ads', 'SEO', 'Website', 'Social
 export function emptyState() {
   return {
     v: 1, rev: 0, updatedAt: null,
-    settings: { ownerName: '', focus: '', currency: 'EUR', goals: {}, outreachTarget: 10 },
-    habits: [], tasks: [], clients: [], leads: [], money: [], ideas: [], notes: [], reports: [], results: [],
+    settings: { ownerName: '', focus: '', currency: 'EUR', goals: {}, outreachTarget: 10, brain: '' },
+    habits: [], tasks: [], clients: [], leads: [], money: [], ideas: [], notes: [], reports: [], results: [], requests: [],
     outreach: {},
   };
 }
@@ -166,6 +166,9 @@ const CLEAN = {
   notes(i) {
     return { title: str(i.title, 160), body: str(i.body, 6000), by: str(i.by, 20), createdAt: str(i.createdAt, 30) };
   },
+  requests(i) {
+    return { text: str(i.text, 2000), status: ['new', 'doing', 'done'].includes(i.status) ? i.status : 'new', by: str(i.by, 20), createdAt: str(i.createdAt, 30) };
+  },
   results(i) {
     return {
       date: isYmd(i.date) ? i.date : '', clientId: idOk(i.clientId) ? i.clientId : '', platform: ['google', 'facebook', 'other'].includes(i.platform) ? i.platform : 'google',
@@ -204,6 +207,7 @@ export function applyOp(state, op) {
     case 'set': {
       if (op.k === 'ownerName') state.settings.ownerName = str(op.v, 40);
       else if (op.k === 'focus') state.settings.focus = str(op.v, 200);
+      else if (op.k === 'brain') state.settings.brain = str(op.v, 20000);
       else if (op.k === 'outreachTarget') state.settings.outreachTarget = Math.round(num(op.v, 0, 500));
       else return false;
       return true;

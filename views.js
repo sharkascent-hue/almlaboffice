@@ -615,4 +615,33 @@ function ideaSheet(i) {
 on('idea-add', () => ideaSheet(null));
 on('idea-edit', el => ideaSheet(S.data.ideas.find(i => i.id === el.dataset.id)));
 
-export const VIEWS = { board: boardView, reports: reportsView, leads: leadsView, clients: clientsView, ads: adsView, money: moneyView, growth: growthView };
+/* =====================================================================  BRAIN  */
+function brainView() {
+  const st = S.data, reqs = (st.requests || []).slice().sort((a, b) => ({ new: 0, doing: 1, done: 2 }[a.status] - { new: 0, doing: 1, done: 2 }[b.status]) || (b.createdAt || '').localeCompare(a.createdAt || ''));
+  return `<section class="card"><h2>Brain</h2><p class="small muted" style="margin:4px 0 12px">Everything your agents should know about ALM Lab. They read this before every answer.</p>
+      <textarea id="brain-text" class="brain" placeholder="${esc(BRAIN_HINT)}">${esc(st.settings.brain || '')}</textarea>
+      <div class="row" style="margin-top:10px"><button class="btn primary" data-act="brain-save">Save</button><span class="small dim" id="brain-count">${(st.settings.brain || '').length} / 20,000</span></div></section>
+    <section class="card"><div class="card-head"><div><h2>Build requests</h2><p class="small muted">Tell me what to add to the HQ. Agents can add here too.</p></div><button class="plus" data-act="req-add" aria-label="Add a request">+</button></div>
+      ${reqs.map(r => `<button class="list-item" data-act="req-edit" data-id="${r.id}"><div class="spread"><div class="li-title">${esc(r.text.slice(0, 160))}</div><span class="pill ${r.status === 'done' ? 'good' : r.status === 'doing' ? 'warn' : ''}">${{ new: 'New', doing: 'Building', done: 'Done' }[r.status]}</span></div><div class="li-sub">${AGENT_LABEL[r.by] || 'You'} · ${stamp(r.createdAt)}</div></button>`).join('') || '<p class="empty">Nothing yet. Tap + and describe what you want, like "an invoices tab" or "post videos to Instagram".</p>'}
+    </section>`;
+}
+const BRAIN_HINT = `For example:
+Prices: Google Ads management €800/month, websites from €800, ad spend paid by the client.
+Best niche: roofers in winter. Also good: landscapers, cleaners, pavers.
+Pitch: "Your site's live. I run Google Ads for 12 roofers and they get calls every week..."
+Goals: €15k in January, €20k/month by summer, hire a web designer.
+Rules: always reply to new leads within 1 hour.`;
+on('brain-save', () => { const v = $('#brain-text').value; commit({ t: 'set', k: 'brain', v }, true); toast('Saved. Agents will use this.'); });
+document.addEventListener('input', e => { if (e.target.id === 'brain-text') { const c = $('#brain-count'); if (c) c.textContent = e.target.value.length + ' / 20,000'; } });
+function reqSheet(r) {
+  openSheet({
+    title: r ? 'Build request' : 'New build request',
+    fields: [{ name: 'text', label: 'What should the HQ do?', type: 'textarea', value: r ? r.text : '', required: true }, ...(r ? [{ name: 'status', label: 'Status', type: 'seg', value: r.status, options: [['new', 'New'], ['doing', 'Building'], ['done', 'Done']] }] : [])],
+    onSubmit(v) { commit({ t: 'upsert', c: 'requests', item: { id: r ? r.id : newId('q'), ...v, ...(r ? {} : { status: 'new', by: 'you', createdAt: new Date().toISOString() }) } }); },
+    onDelete: r ? () => commit({ t: 'del', c: 'requests', id: r.id }) : null,
+  });
+}
+on('req-add', () => reqSheet(null));
+on('req-edit', el => reqSheet((S.data.requests || []).find(x => x.id === el.dataset.id)));
+
+export const VIEWS = { brain: brainView, board: boardView, reports: reportsView, leads: leadsView, clients: clientsView, ads: adsView, money: moneyView, growth: growthView };

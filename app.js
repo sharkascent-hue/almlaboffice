@@ -3,7 +3,7 @@ import { newId } from './shared/core.js';
 import { S, $, esc, api, AuthError, loadCache, clearCache, refresh, flush, setRender, setAuthLost, commit, on, openSheet, closeSheet, toast } from './lib.js';
 import { VIEWS } from './views.js';
 
-const TABS = [['board', 'Board'], ['reports', 'Reports'], ['leads', 'Leads'], ['clients', 'Clients'], ['ads', 'Ads'], ['money', 'Money'], ['growth', 'Growth'], ['studio', 'Studio']];
+const TABS = [['board', 'Board'], ['reports', 'Reports'], ['leads', 'Leads'], ['clients', 'Clients'], ['ads', 'Ads'], ['money', 'Money'], ['growth', 'Growth'], ['brain', 'Brain'], ['studio', 'Studio']];
 let studio = null, studioMounted = false;
 
 function draw() {
