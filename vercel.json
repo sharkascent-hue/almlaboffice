@@ -1,7 +1,7 @@
 {
   "regions": ["dub1"],
   "functions": {
-    "api/hq.js": { "maxDuration": 120 }
+    "api/hq.js": { "maxDuration": 300 }
   },
   "headers": [
     {

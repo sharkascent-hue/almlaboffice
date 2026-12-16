@@ -6,7 +6,7 @@ import { storageReady, readDoc, writeDoc, updateDoc, deleteDoc } from './_lib/st
 import { loadAuth, setupOpen, doSetup, doLogin, sessionCookie, clearCookie, isSignedIn, ingestAllowed } from './_lib/auth.js';
 import { runChat, loadChat, aiClient } from './_lib/agents.js';
 
-export const config = { maxDuration: 120 };
+export const config = { maxDuration: 300 };
 
 const send = (res, status, body) => {
   res.statusCode = status;

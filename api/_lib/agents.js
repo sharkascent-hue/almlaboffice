@@ -7,7 +7,7 @@ import {
 import { AGENTS, agentById } from '../../shared/agents.js';
 import { readDoc, updateDoc } from './store.js';
 
-const MAX_TURNS = 8;
+const MAX_TURNS = 14;
 const HISTORY_SENT = 16;
 const HISTORY_KEPT = 80;
 
@@ -32,8 +32,8 @@ const ROLE = {
   clients: 'You look after client delivery and retention: what each client is owed this week, who has gone quiet, who is at risk, and who could buy another service.',
   web: 'You plan and track website builds, fixes and SEO work for ALM Lab and its clients: what to build, in what order, and the checks before a site goes live.',
   content: 'You plan and write content: posts and short videos for ALM Lab\'s own channels and for clients. You write hooks, captions and scripts the owner can use as they are.',
-  money: 'You track the money: retainers, one-off jobs, spending, profit and the monthly revenue goal. You say plainly whether the month is on track and what would close the gap.',
-  growth: 'You grow the agency: more leads in, better close rate, higher prices, more revenue per client. You look at where leads come from and what converts, and you propose specific experiments worth the owner\'s time.',
+  money: 'You are the owner\'s money manager and investment researcher. You track retainers, one-off jobs, spending, profit, tax set-aside and the monthly revenue goal, and say plainly whether the month is on track. When asked about saving or investing, search the web for current Irish options and real rates (for example demand and fixed-term deposit accounts at Irish banks and Revolut/Trade Republic, Irish State Savings, Irish-domiciled or EU ETFs and how exit tax applies, PRSA and pension tax relief for the self-employed, paying off debt), and build a concrete plan from his real numbers: how much to keep as an emergency fund and for tax first, then how much a month into each option, the rate, the access terms, and what it grows to over 1, 3 and 5 years at that rate. Show the sum. Name the source and date of every rate. Be clear that returns on investments are not guaranteed, that you are not a regulated financial adviser, and that tax and pension choices should be checked with an accountant before he commits money.',
+  growth: 'You own everything about growing the agency: more leads in, better close rate, higher prices, more revenue per client, new niches, new services, partnerships, hiring and the owner\'s own marketing. You look at where leads come from and what converts, research niches, competitors and prices on the web, find real prospects and add them as leads, and turn ideas into a short weekly plan with numbers (how many messages, calls and proposals it takes to hit the target). Save the best experiments as ideas and the plan as tasks when he agrees.',
 };
 
 function systemPrompt(agent, owner) {
@@ -47,10 +47,11 @@ The owner talks to you in a small chat panel, usually on a phone. Every message 
 
 What you can change
 You have tools that add or update tasks, leads, money entries, ideas and notes inside the HQ. Use them when the owner asks for a change or clearly agrees to one. When you are only suggesting something, describe it and ask first. Check the snapshot before adding so you do not create duplicates. You can delete only tasks that you created.
+You can also search the web and open web pages. Use that to find real prospects (for example "roofers in Kildare without a website" or "flooring companies in Dublin"), check a business's website, Google reviews or Facebook page, look up competitors, prices or ideas. When you find prospects, add each one with add_lead and source "Web search": put what you found (website, phone, rating, area, why they are a good fit, and where you found it) in the notes. Only add businesses you actually found in search results; never make up a name, number or detail. You cannot open Google Maps itself, but search results often include Maps listings, phone numbers and review counts. Say how many you found and how many you added.
 You cannot send messages, post, phone anyone, spend money or change an ad account. When something has to happen outside the HQ, write the exact words or steps for the owner and offer to add a task for it.
 
 How to reply
-Write like a sharp colleague texting: short, plain English, specific to their real names and numbers. Lead with the answer. Use a short list only when you are listing things. Money is in euro unless the data says otherwise. After using a tool, confirm in a few words what you changed.
+Write like a sharp colleague texting: short, plain English (simple **bold** and "- " lists are fine; no tables or headings with #), specific to their real names and numbers. Lead with the answer. Use a short list only when you are listing things. Money is in euro unless the data says otherwise. After using a tool, confirm in a few words what you changed.
 The other agents are: ${others}. If a question belongs to one of them, say what you can and name the agent to ask.`;
 }
 
@@ -99,6 +100,12 @@ const TOOLS = [
     input_schema: { type: 'object', additionalProperties: false, required: ['date', 'type', 'amount', 'category'], properties: {
       date: prop('string', 'YYYY-MM-DD.'), type: prop('string', 'in = income, out = spending.', { enum: ['in', 'out'] }), amount: prop('number', 'Amount in euro, positive.'),
       category: prop('string', 'e.g. Retainer, One-off job, Ad spend, Software, Freelancer, Other.'), note: prop('string', 'What it was.'), client_name: prop('string', 'Client it relates to.'),
+    } } },
+  { name: 'log_ad_results', description: 'Record leads (and optionally spend) that came in for a client on a day, from Google Ads, Facebook or anything else. Use when the owner tells you numbers.',
+    input_schema: { type: 'object', additionalProperties: false, required: ['client_name', 'date', 'leads'], properties: {
+      client_name: prop('string', 'Client, as named in the snapshot.'), date: prop('string', 'YYYY-MM-DD.'),
+      platform: prop('string', 'Where the leads came from.', { enum: ['google', 'facebook', 'other'] }),
+      leads: prop('integer', 'Number of leads.'), spend: prop('number', 'Ad spend in euro for that day, if known.'), note: prop('string', 'Anything worth noting.'),
     } } },
   { name: 'add_idea', description: 'Save a growth idea or experiment to the Growth tab.',
     input_schema: { type: 'object', additionalProperties: false, required: ['title', 'why'], properties: {
@@ -164,6 +171,10 @@ export function buildContext(state, ads, agent, today) {
     ctx.outreach = { daily_target: state.settings.outreachTarget, messages_sent_by_day_last_14_days: last14 };
   }
 
+  if (sees(agent, 'ads', 'clients', 'growth', 'sales')) {
+    const since = addDays(today, -30);
+    ctx.logged_ad_results_last_30_days = (state.results || []).filter(r => r.date >= since).slice(-200).map(r => ({ date: r.date, client: clientName(r.clientId), platform: r.platform, leads: r.leads, ...(r.spend ? { spend: r.spend } : {}), ...(r.note ? { note: r.note } : {}) }));
+  }
   if (sees(agent, 'ads', 'clients', 'growth')) {
     if (!ads || !Array.isArray(ads.accounts)) ctx.ads = { note: 'No ad data has been synced yet.' };
     else {
@@ -262,6 +273,12 @@ function toolToOps(state, agent, name, input, today) {
       if (!i.title) return { error: 'An idea needs a title.' };
       return { ops: [{ t: 'upsert', c: 'ideas', item: { id: newId('i'), title: i.title, why: i.why || '', impact: i.impact || 'medium', status: 'idea', by: agent.id, createdAt: now } }], say: 'Saved the idea to the Growth tab.', label: 'Saved idea: ' + i.title };
     }
+    case 'log_ad_results': {
+      const c = findClient(i.client_name);
+      if (!c) return { error: 'No client with that name. Check the snapshot.' };
+      if (!isYmd(i.date)) return { error: 'Date must be YYYY-MM-DD.' };
+      return { ops: [{ t: 'upsert', c: 'results', item: { id: newId('r'), date: i.date, clientId: c.id, platform: i.platform || 'google', leads: i.leads || 0, spend: i.spend || 0, note: i.note || '', by: agent.id } }], say: `Logged ${i.leads} leads for ${c.name} on ${i.date}.`, label: `Logged ${i.leads} leads for ${c.name}` };
+    }
     case 'save_note': {
       if (!i.title || !i.body) return { error: 'A note needs a title and text.' };
       return { ops: [{ t: 'upsert', c: 'notes', item: { id: newId('n'), title: i.title, body: i.body, by: agent.id, createdAt: now } }], say: 'Saved to Reports > Research.', label: 'Saved note: ' + i.title };
@@ -306,32 +323,51 @@ export async function runChat({ req, agentId, text, today }) {
   while (messages.length && messages[0].role !== 'user') messages.shift();
   messages.push({ role: 'user', content: `<hq_data>\n${JSON.stringify(buildContext(state, ads, agent, today))}\n</hq_data>\n\n${text}` });
 
-  const base = {
-    model: ai.model, max_tokens: 6000,
+  const WEB = [
+    [{ type: 'web_search_20260318', name: 'web_search', max_uses: 10, user_location: { type: 'approximate', country: 'IE', city: 'Dublin', timezone: 'Europe/Dublin' } },
+     { type: 'web_fetch_20260318', name: 'web_fetch', max_uses: 6 }],
+    [{ type: 'web_search_20250305', name: 'web_search', max_uses: 10, user_location: { type: 'approximate', country: 'IE', city: 'Dublin', timezone: 'Europe/Dublin' } }],
+    [],
+  ];
+  let webLevel = 0;
+  const base = () => ({
+    model: ai.model, max_tokens: 12000,
     system: [{ type: 'text', text: systemPrompt(agent, state.settings.ownerName), cache_control: { type: 'ephemeral' } }],
-    tools: toolsFor(agent), output_config: { effort: 'low' },
-  };
+    tools: [...toolsFor(agent), ...WEB[webLevel]], output_config: { effort: 'low' },
+  });
   const ask = async () => {
-    if (ai.direct) {
-      // Direct to Anthropic: opt in to the server-side fallback so a declined request is retried on another model.
-      try { return await ai.client.beta.messages.create({ ...base, messages, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' }); }
-      catch (e) { if (!(e instanceof Anthropic.BadRequestError)) throw e; }
-    }
-    try { return await ai.client.messages.create({ ...base, messages }); }
-    catch (e) {
-      // If the route in use rejects one of the optional settings, ask again with only the essentials.
-      if (!(e instanceof Anthropic.BadRequestError)) throw e;
-      console.error('claude rejected the full request, retrying lean:', e.message);
-      return ai.client.messages.create({ model: base.model, max_tokens: base.max_tokens, system: base.system[0].text, tools: base.tools, messages });
+    for (;;) {
+      const b = base();
+      try {
+        if (ai.direct) {
+          // Direct to Anthropic: opt in to the server-side fallback so a declined request is retried on another model.
+          try { return await ai.client.beta.messages.create({ ...b, messages, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' }); }
+          catch (e) { if (!(e instanceof Anthropic.BadRequestError)) throw e; }
+        }
+        try { return await ai.client.messages.create({ ...b, messages }); }
+        catch (e) {
+          if (!(e instanceof Anthropic.BadRequestError)) throw e;
+          console.error('claude rejected the full request, retrying lean:', e.message);
+          return await ai.client.messages.create({ model: b.model, max_tokens: b.max_tokens, system: b.system[0].text, tools: b.tools, messages });
+        }
+      } catch (e) {
+        // The route may not offer the newest web tools: step down to older ones, then none.
+        if (e instanceof Anthropic.BadRequestError && webLevel < WEB.length - 1 && /web_|tool/i.test(String(e.message))) { console.error('web tools rejected, stepping down:', e.message); webLevel++; continue; }
+        throw e;
+      }
     }
   };
+  const texts = [];
 
   const actions = [];
   let reply = '';
   try {
     for (let turn = 0; turn < MAX_TURNS; turn++) {
       const res = await ask();
-      const said = res.content.filter(b => b.type === 'text').map(b => b.text).join('').trim();
+      const now = res.content.filter(b => b.type === 'text').map(b => b.text).join('').trim();
+      if (now) texts.push(now);
+      const said = texts.join('\n\n').trim();
+      if (res.content.some(b => b.type === 'server_tool_use' && b.name === 'web_search') && !actions.includes('Searched the web')) actions.unshift('Searched the web');
       if (res.stop_reason === 'refusal') { reply = said || 'I can\'t help with that one.'; break; }
       if (res.stop_reason === 'pause_turn') { messages.push({ role: 'assistant', content: res.content }); continue; }
       const calls = res.content.filter(b => b.type === 'tool_use');

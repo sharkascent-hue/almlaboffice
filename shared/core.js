@@ -2,8 +2,8 @@
    Every change to the board is an "op" applied by applyOp(), so the phone,
    the laptop and the agents all change data the same way. */
 
-export const COLLECTIONS = ['habits', 'tasks', 'clients', 'leads', 'money', 'ideas', 'notes', 'reports'];
-const LIMITS = { habits: 40, tasks: 4000, clients: 400, leads: 4000, money: 8000, ideas: 500, notes: 500, reports: 400 };
+export const COLLECTIONS = ['habits', 'tasks', 'clients', 'leads', 'money', 'ideas', 'notes', 'reports', 'results'];
+const LIMITS = { habits: 40, tasks: 4000, clients: 400, leads: 4000, money: 8000, ideas: 500, notes: 500, reports: 400, results: 6000 };
 
 export const AREAS = [
   { id: 'clients', label: 'Client work', color: '#35e15d' },
@@ -33,7 +33,7 @@ export function emptyState() {
   return {
     v: 1, rev: 0, updatedAt: null,
     settings: { ownerName: '', focus: '', currency: 'EUR', goals: {}, outreachTarget: 10 },
-    habits: [], tasks: [], clients: [], leads: [], money: [], ideas: [], notes: [], reports: [],
+    habits: [], tasks: [], clients: [], leads: [], money: [], ideas: [], notes: [], reports: [], results: [],
     outreach: {},
   };
 }
@@ -165,6 +165,12 @@ const CLEAN = {
   },
   notes(i) {
     return { title: str(i.title, 160), body: str(i.body, 6000), by: str(i.by, 20), createdAt: str(i.createdAt, 30) };
+  },
+  results(i) {
+    return {
+      date: isYmd(i.date) ? i.date : '', clientId: idOk(i.clientId) ? i.clientId : '', platform: ['google', 'facebook', 'other'].includes(i.platform) ? i.platform : 'google',
+      leads: Math.round(num(i.leads, 0, 100000)), spend: Math.round(num(i.spend, 0, 1e7) * 100) / 100, note: str(i.note, 300), by: str(i.by, 20),
+    };
   },
   reports(i) {
     return {

@@ -187,18 +187,18 @@ details.fold[open] summary::after{content:'–'}
 .gate-box p{color:var(--grey);margin:6px 0 20px}
 
 /* ---------- studio ---------- */
-.studio{position:relative;border-radius:var(--r);overflow:hidden;border:1px solid var(--line);background:#dfe4ea;height:min(64dvh,620px);touch-action:none}
+.studio{position:relative;border-radius:var(--r);overflow:hidden;border:1px solid var(--line);background:#07090c;height:min(64dvh,620px);touch-action:none}
 .studio.chatting{height:min(40dvh,400px)}
 .studio canvas{display:block;width:100%;height:100%}
-.studio-hint{position:absolute;top:12px;left:12px;right:96px;background:rgba(255,255,255,.92);color:#16181c;border-radius:999px;padding:8px 14px;font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.studio-hint{position:absolute;top:12px;left:12px;right:96px;background:rgba(20,23,28,.82);color:#e8ecf0;border:1px solid var(--line);border-radius:999px;padding:8px 14px;font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .studio-toggle{position:absolute;top:8px;right:10px;min-height:44px;padding:0 16px;border-radius:999px;background:#16181c;color:#fff;font-weight:700;border:2px solid var(--green)}
 .studio-exit{position:absolute;top:10px;left:10px;min-height:46px;padding:0 16px;border-radius:999px;background:linear-gradient(135deg,var(--green-deep),var(--green));color:var(--on-green);font-weight:800}
 .pad{position:absolute;right:12px;bottom:12px;display:grid;grid-template-columns:repeat(4,48px);grid-template-rows:repeat(3,48px);gap:7px}
 .studio.chatting .pad{display:none}
-.pad button{background:rgba(255,255,255,.94);color:#16181c;border-radius:14px;font-size:20px;font-weight:800;box-shadow:0 2px 8px rgba(0,0,0,.18)}
+.pad button{background:rgba(27,29,33,.88);color:#fff;border:1px solid var(--line);border-radius:14px;font-size:20px;font-weight:800;box-shadow:0 2px 8px rgba(0,0,0,.18)}
 .pad .fit{background:var(--green);color:var(--on-green);font-size:15px}
 .labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
-.room-label{position:absolute;transform:translate(-50%,-50%);background:rgba(255,255,255,.94);color:#16181c;border-radius:999px;padding:3px 10px 3px 8px;font-size:11.5px;font-weight:700;white-space:nowrap;display:flex;align-items:center;gap:6px;pointer-events:auto;border:0}
+.room-label{position:absolute;transform:translate(-50%,-50%);background:rgba(12,14,18,.86);color:#fff;border:1px solid rgba(255,255,255,.14)!important;backdrop-filter:blur(4px);border-radius:999px;padding:3px 10px 3px 8px;font-size:11.5px;font-weight:700;white-space:nowrap;display:flex;align-items:center;gap:6px;pointer-events:auto;border:0}
 .room-label i{width:8px;height:8px;border-radius:50%}
 .agent-grid{display:grid;grid-template-columns:1fr;gap:10px}
 @media(min-width:700px){.agent-grid{grid-template-columns:1fr 1fr}}
@@ -208,7 +208,7 @@ details.fold[open] summary::after{content:'–'}
 .chat-head{display:flex;gap:12px;align-items:center;padding-bottom:12px;border-bottom:1px solid var(--line)}
 .chat-head h2{font-size:20px;font-weight:800}
 .chat-head p{font-size:13.5px;color:var(--grey);line-height:1.3}
-.msgs{display:flex;flex-direction:column;gap:10px;max-height:46dvh;overflow-y:auto;overscroll-behavior:contain}
+.msgs{display:flex;flex-direction:column;gap:10px;max-height:72dvh;overflow-y:auto;overscroll-behavior:contain}
 .msg{max-width:88%;padding:11px 14px;border-radius:18px;font-size:15.5px;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere}
 .msg.a{background:var(--panel2);align-self:flex-start;border-bottom-left-radius:6px}
 .msg.u{background:linear-gradient(135deg,var(--green-deep),var(--green));color:var(--on-green);align-self:flex-end;border-bottom-right-radius:6px;font-weight:500}
@@ -229,3 +229,14 @@ details.fold[open] summary::after{content:'–'}
 .linkbtn{color:var(--green);font-weight:700;text-decoration:underline;font-size:14px}
 
 .toast{position:fixed;left:50%;bottom:calc(22px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#000;border:1px solid var(--line);color:var(--ink);padding:11px 18px;border-radius:999px;font-weight:600;font-size:14.5px;z-index:80;max-width:92vw;text-align:center}
+
+.msg .li{display:block;padding-left:16px;position:relative}
+.msg .li::before{content:'';position:absolute;left:3px;top:.62em;width:6px;height:6px;border-radius:50%;background:var(--green)}
+.msg b{font-weight:700;color:#fff}
+.msg.u b{color:inherit}
+.msg a{color:var(--green-soft);word-break:break-all}
+.live-row{display:flex;align-items:center;gap:10px;padding:11px 0;border-top:1px solid var(--line)}
+.live-row:first-child{border-top:0}
+.live-dot{width:10px;height:10px;border-radius:50%;background:var(--green);box-shadow:0 0 0 4px rgba(53,225,93,.18);flex:none;animation:pulse 1.8s infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 7px rgba(53,225,93,.05)}}
+@media(prefers-reduced-motion:reduce){.live-dot{animation:none}}

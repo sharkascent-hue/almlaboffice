@@ -339,6 +339,7 @@ function clientsView() {
         <div class="spread"><h3>${esc(c.name)}</h3><span class="pill ${c.status === 'active' ? 'good' : c.status === 'paused' ? 'warn' : ''}">${c.status[0].toUpperCase() + c.status.slice(1)}</span></div>
         <div class="row wrap" style="gap:6px;margin-top:8px">${c.services.map(s => `<span class="pill">${esc(s)}</span>`).join('') || '<span class="pill">No services set</span>'}</div>
         <div class="kv"><div><b>${c.retainer ? money(c.retainer) : '–'}</b><span>Per month</span></div><div><b>${openTasks}</b><span>Open tasks</span></div><div><b>${v ? money(v.spend) : '–'}</b><span>Ad spend, last 7 days</span></div></div>
+        ${logged(addDays(today(), -6), today(), c.id).leads ? `<div class="li-sub" style="margin-top:8px;color:var(--green-soft)">${logged(addDays(today(), -6), today(), c.id).leads} leads logged in the last 7 days</div>` : ''}
         ${v ? `<div class="li-sub" style="margin-top:8px">${v.results} lead${v.results === 1 ? '' : 's'} from ads in the last 7 days${v.cpr ? ' · ' + money(v.cpr) + ' each' : ''}</div>` : acct ? `<div class="li-sub" style="margin-top:8px">Ad account: ${acct.status === 'no_spend' ? 'no spend in the last 30 days' : esc(acct.note || 'cannot be read')}</div>` : ''}
       </button></article>`;
   };
@@ -402,9 +403,57 @@ document.addEventListener('pointermove', chartHover);
 document.addEventListener('pointerdown', chartHover);
 document.addEventListener('pointerleave', e => { const ch = e.target.closest && e.target.closest('.chart'); if (ch) { $('.tip', ch).hidden = true; ch.querySelectorAll('.bar.hl').forEach(b => b.classList.remove('hl')); } }, true);
 
-function adsView() {
+const PLAT = { google: 'Google Ads', facebook: 'Facebook', other: 'Other' };
+/** Leads logged by hand (or by an agent) for a client between two dates. */
+function logged(since, until, clientId) {
+  const o = { leads: 0, spend: 0, google: 0, facebook: 0, other: 0 };
+  for (const r of S.data.results || []) { if (r.date < since || r.date > until || (clientId && r.clientId !== clientId)) continue; o.leads += r.leads; o.spend += r.spend || 0; o[r.platform] += r.leads; }
+  return o;
+}
+function liveSection() {
+  const t = today(), wk = addDays(t, -6), st = S.data;
+  const lt = logged(t, t), l7 = logged(wk, t), lp = logged(addDays(t, -13), addDays(t, -7));
+  const metaRunning = [];
+  if (S.ads) for (const a of S.ads.accounts) for (const k of a.campaigns || []) if (k.status === 'ACTIVE') metaRunning.push({ a, k });
+  const active = st.clients.filter(c => c.status === 'active');
+  const meta7 = S.ads && S.ads.windows ? adsTotals(S.ads.windows.d7) : null;
+  const recent = (st.results || []).slice().sort((x, y) => y.date.localeCompare(x.date)).slice(0, 12);
+  return `<section class="card"><div class="card-head"><div><h2>Live now</h2><p class="small muted">Leads coming in for your clients. Type in Google Ads (or any) numbers yourself; Facebook comes from the sync.</p></div></div>
+      <div class="tiles">
+        ${tile(count(lt.leads), 'Leads logged today')}
+        ${tile(count(l7.leads), 'Leads logged, last 7 days', lp.leads ? `Week before: <b>${count(lp.leads)}</b> · ${change(l7.leads, lp.leads)}` : '')}
+        ${tile(count(metaRunning.length), 'Facebook campaigns switched on', S.ads ? 'As of the last sync' : 'No sync yet')}
+        ${tile(meta7 ? count(meta7.results) : '–', 'Facebook leads, last synced 7 days')}
+      </div>
+      <div class="row wrap" style="margin-top:14px"><button class="btn primary" data-act="result-add">+ Log leads</button></div></section>
+    <section class="card"><h3>Leads per client, last 7 days</h3>
+      ${active.map(c => { const v = logged(wk, t, c.id), tv = logged(t, t, c.id); return `<div class="live-row">${v.leads ? '<span class="live-dot"></span>' : '<span style="width:10px"></span>'}<div style="flex:1;min-width:0"><div class="li-title">${esc(c.name)}</div><div class="li-sub">${v.leads ? `${v.leads} lead${v.leads === 1 ? '' : 's'} this week${v.google ? ' · ' + v.google + ' Google' : ''}${v.facebook ? ' · ' + v.facebook + ' Facebook' : ''}${tv.leads ? ' · ' + tv.leads + ' today' : ''}` : 'Nothing logged this week'}</div></div><button class="btn sm" data-act="result-add" data-client="${c.id}">+ Log</button></div>`; }).join('') || '<p class="empty">Add your clients first (Clients tab).</p>'}
+    </section>
+    ${metaRunning.length ? `<section class="card"><h3>Facebook campaigns running</h3>${metaRunning.map(({ a, k }) => `<div class="live-row"><span class="live-dot"></span><div style="flex:1;min-width:0"><div class="li-title">${esc(k.name)}</div><div class="li-sub">${esc(acctName(a))} · last 7 days: ${money(k.spend7)} spent, ${count(k.results7)} lead${k.results7 === 1 ? '' : 's'}${k.costPerResult7 ? ' · ' + money(k.costPerResult7) + ' each' : ''}</div></div></div>`).join('')}</section>` : ''}
+    ${recent.length ? `<section class="card"><h3>Recently logged</h3>${recent.map(r => { const c = clientOf(r.clientId); return `<button class="list-item" data-act="result-edit" data-id="${r.id}"><div class="spread"><div><div class="li-title">${esc(c ? c.name : 'Unknown client')}</div><div class="li-sub">${dShort(r.date)} · ${PLAT[r.platform]}${r.spend ? ' · ' + money(r.spend) + ' spend' : ''}${r.note ? ' · ' + esc(r.note) : ''}</div></div><b class="num" style="white-space:nowrap">${r.leads} lead${r.leads === 1 ? '' : 's'}</b></div></button>`; }).join('')}</section>` : ''}`;
+}
+function resultSheet(r, clientId) {
+  const isNew = !r; r = r || { date: today(), clientId: clientId || '', platform: 'google', leads: '', spend: '', note: '' };
+  openSheet({
+    title: isNew ? 'Log leads' : 'Edit entry',
+    fields: [
+      { name: 'clientId', label: 'Client', type: 'select', value: r.clientId, options: [['', 'Choose a client'], ...S.data.clients.filter(c => c.status !== 'ended').map(c => [c.id, c.name])], required: true },
+      { name: 'platform', label: 'From', type: 'seg', value: r.platform, options: [['google', 'Google Ads'], ['facebook', 'Facebook'], ['other', 'Other']] },
+      [{ name: 'leads', label: 'Number of leads', type: 'number', step: '1', value: r.leads, required: true }, { name: 'date', label: 'Day', type: 'date', value: r.date, required: true }],
+      { name: 'spend', label: 'Ad spend that day, € (optional)', type: 'number', step: '0.01', value: r.spend || '' },
+      { name: 'note', label: 'Note (optional)', value: r.note, placeholder: 'e.g. 2 were for full re-roofs' },
+    ],
+    onSubmit(v) { if (!(Number(v.leads) >= 0)) return 'Enter a number of leads.'; commit({ t: 'upsert', c: 'results', item: { id: isNew ? newId('r') : r.id, ...v, leads: Number(v.leads) || 0, spend: Number(v.spend) || 0, ...(isNew ? { by: 'you' } : {}) } }); if (isNew) toast('Logged'); },
+    onDelete: isNew ? null : () => commit({ t: 'del', c: 'results', id: r.id }),
+  });
+}
+on('result-add', el => resultSheet(null, el.dataset.client));
+on('result-edit', el => resultSheet((S.data.results || []).find(x => x.id === el.dataset.id)));
+
+function adsView() { return liveSection() + syncedAdsView(); }
+function syncedAdsView() {
   const ads = S.ads;
-  if (!ads || !ads.windows) return `<section class="card"><h2>Ads</h2><p class="empty">No ad numbers have been synced yet.</p></section>`;
+  if (!ads || !ads.windows) return `<section class="card"><h2>Facebook & Instagram</h2><p class="empty">No ad numbers have been synced yet.</p></section>`;
   const w = ads.windows, win = w[S.adsRange], isWeek = S.adsRange === 'd7', tot = adsTotals(win), before = isWeek ? adsTotals(w.prev7) : null;
   const ranges = [['d7', 'Last 7 days'], ['prev7', 'Week before'], ['d30', 'Last 30 days']];
   const days = []; for (let d = w.d30.since; d <= w.d30.until; d = addDays(d, 1)) days.push(d);
