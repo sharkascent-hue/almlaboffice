@@ -2,8 +2,10 @@
 import { newId } from './shared/core.js';
 import { S, $, esc, api, AuthError, loadCache, clearCache, refresh, flush, setRender, setAuthLost, commit, on, openSheet, closeSheet, toast } from './lib.js';
 import { VIEWS } from './views.js';
+import { socialView } from './social.js';
+VIEWS.social = socialView;
 
-const TABS = [['board', 'Board'], ['reports', 'Reports'], ['leads', 'Leads'], ['clients', 'Clients'], ['ads', 'Ads'], ['money', 'Money'], ['growth', 'Growth'], ['brain', 'Brain'], ['studio', 'Studio']];
+const TABS = [['board', 'Board'], ['reports', 'Reports'], ['leads', 'Leads'], ['clients', 'Clients'], ['ads', 'Ads'], ['money', 'Money'], ['growth', 'Growth'], ['social', 'Social'], ['brain', 'Brain'], ['studio', 'Studio']];
 let studio = null, studioMounted = false;
 
 function draw() {
@@ -73,6 +75,7 @@ on('menu', () => openSheet({
 on('signout', async () => { try { await api('logout', {}); } catch { /* signing out locally anyway */ } clearCache(); closeSheet(); location.reload(); });
 
 async function boot() {
+  if (location.hash.startsWith('#social')) S.tab = 'social';
   const cached = loadCache();
   try {
     const st = await api('status');
