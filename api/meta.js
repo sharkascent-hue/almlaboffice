@@ -13,7 +13,11 @@ export default async function handler(req, res) {
   try {
     if (!storageReady()) return back(res, 'Storage is not connected.');
     const auth = await loadAuth();
-    if (!isSignedIn(req, auth)) return back(res, 'Sign in to the HQ first.');
+    // Coming back from Facebook the browser does not send the HQ cookie (it is SameSite=Strict, and this is a
+    // cross-site navigation). The signed, 15-minute state proves the trip was started by the signed-in owner.
+    const returning = url.searchParams.has('code') || url.searchParams.has('error');
+    if (!returning && !isSignedIn(req, auth)) return back(res, 'Sign in to the HQ first.');
+    if (returning && !auth) return back(res, 'Sign in to the HQ first.');
     if (!metaReady()) return back(res, 'Add META_APP_ID and META_APP_SECRET in Vercel first.');
     if (url.searchParams.get('start')) {
       const nonce = Date.now() + '.' + crypto.randomBytes(8).toString('hex');
