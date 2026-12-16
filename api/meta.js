@@ -22,7 +22,9 @@ export default async function handler(req, res) {
       fb.searchParams.set('client_id', process.env.META_APP_ID);
       fb.searchParams.set('redirect_uri', redirectUri);
       fb.searchParams.set('state', state);
-      fb.searchParams.set('scope', SCOPES.join(','));
+      // Facebook Login for Business apps can use a saved "configuration" instead of a list of permissions.
+      if (process.env.META_CONFIG_ID) fb.searchParams.set('config_id', process.env.META_CONFIG_ID);
+      else fb.searchParams.set('scope', SCOPES.join(','));
       fb.searchParams.set('response_type', 'code');
       res.statusCode = 302; res.setHeader('Location', fb.toString()); return res.end();
     }
