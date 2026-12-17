@@ -111,7 +111,7 @@ export default async function handler(req, res) {
         search_new: [{ type: 'web_search_20260318', name: 'web_search', max_uses: 1 }],
         fetch_new: [{ type: 'web_fetch_20260318', name: 'web_fetch', max_uses: 1 }],
         search_old: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 1 }],
-        search_old_loc: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 1, user_location: { type: 'approximate', country: 'IE', city: 'Dublin', timezone: 'Europe/Dublin' } }],
+        fetch_old: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 1 }, { type: 'web_fetch_20250910', name: 'web_fetch', max_uses: 1 }],
       };
       const out = { model: ai.model, direct: ai.direct };
       await Promise.all(Object.entries(variants).map(async ([k, tools]) => {

@@ -331,10 +331,16 @@ export async function runChat({ req, agentId, text, today }) {
   while (messages.length && messages[0].role !== 'user') messages.shift();
   messages.push({ role: 'user', content: `<hq_data>\n${JSON.stringify(buildContext(state, ads, agent, today))}\n</hq_data>\n\n${text}` });
 
-  const WEB = [
+  // Vercel's AI Gateway passes on only the older web tools (newer ones are dropped without an error) and rejects
+  // country IE in user_location, so the gateway route gets those; a direct Anthropic key gets the newest.
+  const WEB = ai.direct ? [
     [{ type: 'web_search_20260318', name: 'web_search', max_uses: 10, user_location: { type: 'approximate', country: 'IE', city: 'Dublin', timezone: 'Europe/Dublin' } },
      { type: 'web_fetch_20260318', name: 'web_fetch', max_uses: 6 }],
-    [{ type: 'web_search_20250305', name: 'web_search', max_uses: 10, user_location: { type: 'approximate', country: 'IE', city: 'Dublin', timezone: 'Europe/Dublin' } }],
+    [{ type: 'web_search_20250305', name: 'web_search', max_uses: 10 }],
+    [],
+  ] : [
+    [{ type: 'web_search_20250305', name: 'web_search', max_uses: 10 }, { type: 'web_fetch_20250910', name: 'web_fetch', max_uses: 6 }],
+    [{ type: 'web_search_20250305', name: 'web_search', max_uses: 10 }],
     [],
   ];
   let webLevel = 0;
