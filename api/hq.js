@@ -103,6 +103,26 @@ export default async function handler(req, res) {
       return send(res, 200, { ok: true, ...out });
     }
 
+    /* ---- check which web tools the AI route accepts (owner's sync token only) ---- */
+    if (a === 'diag') {
+      if (!ingestAllowed(req)) return send(res, 401, { error: 'Not allowed' });
+      const ai = aiClient(req); if (!ai) return send(res, 200, { ai: false });
+      const variants = {
+        search_new: [{ type: 'web_search_20260318', name: 'web_search', max_uses: 1 }],
+        fetch_new: [{ type: 'web_fetch_20260318', name: 'web_fetch', max_uses: 1 }],
+        search_old: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 1 }],
+        search_old_loc: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 1, user_location: { type: 'approximate', country: 'IE', city: 'Dublin', timezone: 'Europe/Dublin' } }],
+      };
+      const out = { model: ai.model, direct: ai.direct };
+      await Promise.all(Object.entries(variants).map(async ([k, tools]) => {
+        try {
+          const r = await ai.client.messages.create({ model: ai.model, max_tokens: 800, tools, messages: [{ role: 'user', content: 'Search the web for the population of Cork, Ireland and answer in one line.' }] });
+          out[k] = { ok: true, stop: r.stop_reason, blocks: r.content.map(b => b.type), text: r.content.filter(b => b.type === 'text').map(b => b.text).join(' ').slice(0, 160) };
+        } catch (e) { out[k] = { ok: false, status: e.status, error: String(e.message).slice(0, 300) }; }
+      }));
+      return send(res, 200, out);
+    }
+
     const auth = await loadAuth();
 
     if (a === 'status') {
