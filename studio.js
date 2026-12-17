@@ -281,7 +281,8 @@ function buildScene(T, host, labelsEl) {
     if (hit) openAgent(hit.object.userData.agent);
   };
   el.addEventListener('pointerup', up); el.addEventListener('pointercancel', e => { pts.delete(e.pointerId); pinch = 0; });
-  el.addEventListener('wheel', e => { e.preventDefault(); overview = false; view.radius *= e.deltaY > 0 ? 1.08 : 0.92; kick(); }, { passive: false });
+  // A plain mouse wheel scrolls the page as normal; pinch on a trackpad (or Ctrl + wheel) zooms the office.
+  el.addEventListener('wheel', e => { if (!e.ctrlKey) return; e.preventDefault(); overview = false; view.radius *= e.deltaY > 0 ? 1.06 : 0.94; kick(); }, { passive: false });
   kick();
 
   return {
@@ -307,7 +308,7 @@ export async function mountStudio(el, openId, ask) {
   el.innerHTML = asList
     ? `<div class="spread"><h2 style="font-size:22px;font-weight:800">Your agents</h2><button class="btn sm" data-act="studio-toggle">3D office</button></div>${agentList()}<span id="studio-exit" hidden></span><span id="studio-hint" hidden></span><div id="chat-root"></div>`
     : `<div class="studio"><div class="labels" id="labels"></div>
-        <div class="studio-hint" id="studio-hint">Tap an agent to chat</div>
+        <div class="studio-hint" id="studio-hint">Tap an agent to chat · drag to look around · pinch or + / − to zoom</div>
         <button class="studio-exit" id="studio-exit" data-act="chat-exit" hidden>← Exit office</button>
         <button class="studio-toggle" data-act="studio-toggle">List</button>
         <div class="pad" role="group" aria-label="Move the camera">

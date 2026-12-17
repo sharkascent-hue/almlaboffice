@@ -243,3 +243,17 @@ details.fold[open] summary::after{content:'–'}
 
 .brain{width:100%;min-height:42dvh;background:var(--bg);border:1.5px solid var(--line);border-radius:14px;padding:13px;font-size:15.5px;line-height:1.5;resize:vertical}
 .brain:focus{border-color:var(--green);outline:0}
+
+/* ---------- desktop ---------- */
+@media(min-width:900px){
+  #app{max-width:1160px;padding-left:24px;padding-right:24px}
+  .top{margin:0 -24px;padding-left:24px;padding-right:24px}
+  .tabs{flex-wrap:wrap;overflow:visible}
+  .chips{flex-wrap:wrap;overflow:visible;margin:0;padding:2px 0}
+  .quick{flex-wrap:wrap;overflow:visible}
+  .studio{height:min(70dvh,720px)}
+  .studio.chatting{height:min(42dvh,440px)}
+  .msgs{max-height:58dvh}
+  .tile .v{font-size:30px}
+  .chat{max-width:900px;margin:0 auto;width:100%}
+}

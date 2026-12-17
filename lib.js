@@ -127,6 +127,15 @@ document.addEventListener('click', e => {
   if (fn) { e.preventDefault(); fn(el, e); }
 });
 
+/* A mouse wheel moves sideways along rows that scroll sideways (tabs, filter chips) when they overflow. */
+document.addEventListener('wheel', e => {
+  const row = e.target.closest && e.target.closest('.tabs,.chips,.quick');
+  if (!row || e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY) || row.scrollWidth <= row.clientWidth + 2) return;
+  const max = row.scrollWidth - row.clientWidth;
+  if ((e.deltaY < 0 && row.scrollLeft <= 0) || (e.deltaY > 0 && row.scrollLeft >= max - 1)) return;
+  row.scrollLeft += e.deltaY; e.preventDefault();
+}, { passive: false });
+
 /* ---------- toast ---------- */
 let toastTimer = 0;
 export function toast(msg) {
