@@ -2,8 +2,8 @@
    Every change to the board is an "op" applied by applyOp(), so the phone,
    the laptop and the agents all change data the same way. */
 
-export const COLLECTIONS = ['habits', 'tasks', 'clients', 'leads', 'money', 'ideas', 'notes', 'reports', 'results', 'requests'];
-const LIMITS = { habits: 40, tasks: 4000, clients: 400, leads: 4000, money: 8000, ideas: 500, notes: 500, reports: 400, results: 6000, requests: 500 };
+export const COLLECTIONS = ['habits', 'tasks', 'clients', 'leads', 'money', 'ideas', 'notes', 'reports', 'results', 'requests', 'sheets'];
+const LIMITS = { habits: 40, tasks: 4000, clients: 400, leads: 4000, money: 8000, ideas: 500, notes: 500, reports: 400, results: 6000, requests: 500, sheets: 300 };
 
 export const AREAS = [
   { id: 'clients', label: 'Client work', color: '#35e15d' },
@@ -33,7 +33,7 @@ export function emptyState() {
   return {
     v: 1, rev: 0, updatedAt: null,
     settings: { ownerName: '', focus: '', currency: 'EUR', goals: {}, outreachTarget: 10, brain: '' },
-    habits: [], tasks: [], clients: [], leads: [], money: [], ideas: [], notes: [], reports: [], results: [], requests: [],
+    habits: [], tasks: [], clients: [], leads: [], money: [], ideas: [], notes: [], reports: [], results: [], requests: [], sheets: [],
     outreach: {},
   };
 }
@@ -165,6 +165,13 @@ const CLEAN = {
   },
   notes(i) {
     return { title: str(i.title, 160), body: str(i.body, 6000), by: str(i.by, 20), createdAt: str(i.createdAt, 30) };
+  },
+  sheets(i) {
+    const rows = Array.isArray(i.rows) ? i.rows.slice(0, 200).map(r => ({
+      name: str(r && r.name, 120), area: str(r && r.area, 80), phone: str(r && r.phone, 40), website: str(r && r.website, 200),
+      note: str(r && r.note, 300), done: !!(r && r.done),
+    })).filter(r => r.name) : [];
+    return { title: str(i.title, 120), intro: str(i.intro, 400), message: str(i.message, 1500), rows, by: str(i.by, 20), createdAt: str(i.createdAt, 30) };
   },
   requests(i) {
     return { text: str(i.text, 2000), status: ['new', 'doing', 'done'].includes(i.status) ? i.status : 'new', by: str(i.by, 20), createdAt: str(i.createdAt, 30) };

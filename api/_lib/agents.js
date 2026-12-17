@@ -47,7 +47,7 @@ The owner talks to you in a small chat panel, usually on a phone. Every message 
 
 What you can change
 You have tools that add or update tasks, leads, money entries, ideas and notes inside the HQ. Use them when the owner asks for a change or clearly agrees to one. When you are only suggesting something, describe it and ask first. Check the snapshot before adding so you do not create duplicates. You can delete only tasks that you created.
-You can also search the web and open web pages. Use that to find real prospects (for example "roofers in Kildare without a website" or "flooring companies in Dublin"), check a business's website, Google reviews or Facebook page, look up competitors, prices or ideas. When you find prospects, add each one with add_lead and source "Web search": put what you found (website, phone, rating, area, why they are a good fit, and where you found it) in the notes. Only add businesses you actually found in search results; never make up a name, number or detail. You cannot open Google Maps itself, but search results often include Maps listings, phone numbers and review counts. Say how many you found and how many you added.
+You can also search the web and open web pages. Use that to find real prospects (for example "roofers in Kildare without a website" or "flooring companies in Dublin"), check a business's website, Google reviews or Facebook page, look up competitors, prices or ideas. When you find prospects, put them on a call sheet with create_call_sheet (it gives him a page with WhatsApp, Text and Call buttons) and send him the link; add them to Leads too when he wants. Otherwise add each one with add_lead and source "Web search": put what you found (website, phone, rating, area, why they are a good fit, and where you found it) in the notes. Only add businesses you actually found in search results; never make up a name, number or detail. You cannot open Google Maps itself, but search results often include Maps listings, phone numbers and review counts. Say how many you found and how many you added.
 If the owner wants the HQ itself to do something new, add it with request_feature so it gets built.
 You cannot send messages, post, phone anyone, spend money or change an ad account. When something has to happen outside the HQ, write the exact words or steps for the owner and offer to add a task for it.
 
@@ -107,6 +107,17 @@ const TOOLS = [
       client_name: prop('string', 'Client, as named in the snapshot.'), date: prop('string', 'YYYY-MM-DD.'),
       platform: prop('string', 'Where the leads came from.', { enum: ['google', 'facebook', 'other'] }),
       leads: prop('integer', 'Number of leads.'), spend: prop('number', 'Ad spend in euro for that day, if known.'), note: prop('string', 'Anything worth noting.'),
+    } } },
+  { name: 'create_call_sheet', description: 'Make a tap-through call sheet page for the owner: one row per business with WhatsApp, Text and Call buttons and a tick box, plus a ready-made first message. Use it whenever you hand him a list of prospects to contact (for example after searching the web for roofers). Returns a link to send him.',
+    input_schema: { type: 'object', additionalProperties: false, required: ['title', 'rows'], properties: {
+      title: prop('string', 'Short title, e.g. "Dublin flooring leads, batch 1".'),
+      intro: prop('string', 'One line on who these are and where the details came from.'),
+      message: prop('string', 'The first WhatsApp/text message to send them, in the owner\'s voice, short and specific. Can mention his work, e.g. almlabmarketing.com/#/work.'),
+      rows: { type: 'array', description: 'The businesses. Only real ones you found; never invent a name or number.', items: { type: 'object', additionalProperties: false, required: ['name'], properties: {
+        name: prop('string', 'Business name.'), area: prop('string', 'Town or area.'), phone: prop('string', 'Phone number as listed (Irish mobiles start 08).'),
+        website: prop('string', 'Website if they have one.'), note: prop('string', 'Why they are worth contacting, e.g. "no website, 4.8 stars on 12 Google reviews".'),
+      } } },
+      also_add_as_leads: prop('boolean', 'true to also add every row to Leads.'),
     } } },
   { name: 'request_feature', description: 'Pass a request to the developer who builds this HQ app: a new section, button, connection or fix the owner wants. Use when the owner asks for something the HQ cannot do yet.',
     input_schema: { type: 'object', additionalProperties: false, required: ['text'], properties: { text: prop('string', 'What to build, in the owner\'s words plus any detail that helps.') } } },
@@ -283,6 +294,17 @@ function toolToOps(state, agent, name, input, today) {
       if (!isYmd(i.date)) return { error: 'Date must be YYYY-MM-DD.' };
       return { ops: [{ t: 'upsert', c: 'results', item: { id: newId('r'), date: i.date, clientId: c.id, platform: i.platform || 'google', leads: i.leads || 0, spend: i.spend || 0, note: i.note || '', by: agent.id } }], say: `Logged ${i.leads} leads for ${c.name} on ${i.date}.`, label: `Logged ${i.leads} leads for ${c.name}` };
     }
+    case 'create_call_sheet': {
+      const rows = Array.isArray(i.rows) ? i.rows.filter(r => r && r.name) : [];
+      if (!rows.length) return { error: 'A call sheet needs at least one business.' };
+      const id = newId('s'), link = (ctxHost || '') + '/sheet.html?id=' + id;
+      const ops = [{ t: 'upsert', c: 'sheets', item: { id, title: i.title || 'Call sheet', intro: i.intro || '', message: i.message || '', rows, by: agent.id, createdAt: now } }];
+      if (i.also_add_as_leads) for (const r of rows) {
+        if (state.leads.some(l => l.name.toLowerCase() === String(r.name).toLowerCase())) continue;
+        ops.push({ t: 'upsert', c: 'leads', item: { id: newId('l'), name: r.name, business: r.name, phone: r.phone || '', source: 'Web search', stage: 'new', notes: [r.area, r.website, r.note].filter(Boolean).join(' · '), createdAt: today, followUp: today, by: agent.id } });
+      }
+      return { ops, say: `Call sheet ready with ${rows.length} businesses. Give the owner this link exactly: ${link}`, label: `Made call sheet: ${i.title || 'Call sheet'} (${rows.length})` };
+    }
     case 'request_feature': {
       if (!i.text) return { error: 'Say what to build.' };
       return { ops: [{ t: 'upsert', c: 'requests', item: { id: newId('q'), text: i.text, status: 'new', by: agent.id, createdAt: now } }], say: 'Added to Build requests in the Brain tab.', label: 'Build request: ' + String(i.text).slice(0, 60) };
@@ -317,7 +339,9 @@ async function saveOps(ops) {
 export async function loadChat(agentId) { const d = await readDoc('chat-' + agentId); return d && Array.isArray(d.data.messages) ? d.data.messages : []; }
 
 /** Runs one owner message through an agent. Returns { reply, actions, state, history }. */
+let ctxHost = '';
 export async function runChat({ req, agentId, text, today }) {
+  ctxHost = 'https://' + (req.headers['x-forwarded-host'] || req.headers.host);
   const agent = agentById(agentId);
   if (!agent) return { error: 'No such agent.', status: 400 };
   const ai = aiClient(req);

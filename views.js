@@ -293,6 +293,7 @@ function leadsView() {
       ${tile(count(wonMonth.length), `Won in ${monthName(ym)}`, wonMonth.length ? `Worth <b>${money(wonMonth.reduce((s, l) => s + (l.value || 0), 0))}</b>` : '')}
     </div>
     <div class="row"><button class="btn primary" data-act="lead-add">+ Add lead</button></div>
+    ${(st.sheets || []).length ? `<section class="card"><h3>Call sheets</h3>${st.sheets.slice().reverse().slice(0, 10).map(sh => { const n = sh.rows.filter(r => r.done).length; return `<a class="list-item" href="/sheet.html?id=${sh.id}" style="color:inherit;text-decoration:none;display:block"><div class="spread"><div class="li-title">${esc(sh.title)}</div><span class="pill ${n === sh.rows.length ? 'good' : ''}">${n}/${sh.rows.length}</span></div><div class="li-sub">${AGENT_LABEL[sh.by] || 'You'} · ${stamp(sh.createdAt)}</div></a>`; }).join('')}</section>` : ''}
     <div class="chips" role="group" aria-label="Stage">${[['open', 'All open'], ...LEAD_STAGES.map(s => [s.id, s.label])].map(([id, l]) => `<button class="chip" data-act="lead-filter" data-s="${id}" aria-pressed="${S.leadStage === id}">${l} <span class="count">${counts[id]}</span></button>`).join('')}</div>
     ${shown.map(card).join('') || `<section class="card"><p class="empty">${st.leads.length ? 'No leads at this stage.' : 'No leads yet. Add one, or wait for the next enquiry from your website: it will land here by itself.'}</p></section>`}`;
 }
