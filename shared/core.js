@@ -2,8 +2,8 @@
    Every change to the board is an "op" applied by applyOp(), so the phone,
    the laptop and the agents all change data the same way. */
 
-export const COLLECTIONS = ['habits', 'tasks', 'clients', 'leads', 'money', 'ideas', 'notes', 'reports', 'results', 'requests', 'sheets'];
-const LIMITS = { habits: 40, tasks: 4000, clients: 400, leads: 4000, money: 8000, ideas: 500, notes: 500, reports: 400, results: 6000, requests: 500, sheets: 300 };
+export const COLLECTIONS = ['habits', 'tasks', 'clients', 'leads', 'money', 'ideas', 'notes', 'reports', 'results', 'requests', 'sheets', 'invoices', 'proposals'];
+const LIMITS = { habits: 40, tasks: 4000, clients: 400, leads: 4000, money: 8000, ideas: 500, notes: 500, reports: 400, results: 6000, requests: 500, sheets: 300, invoices: 3000, proposals: 1000 };
 
 export const AREAS = [
   { id: 'clients', label: 'Client work', color: '#35e15d' },
@@ -32,8 +32,8 @@ export const SERVICES = ['Facebook ads', 'Google ads', 'SEO', 'Website', 'Social
 export function emptyState() {
   return {
     v: 1, rev: 0, updatedAt: null,
-    settings: { ownerName: '', focus: '', currency: 'EUR', goals: {}, outreachTarget: 10, brain: '' },
-    habits: [], tasks: [], clients: [], leads: [], money: [], ideas: [], notes: [], reports: [], results: [], requests: [], sheets: [],
+    settings: { ownerName: '', focus: '', currency: 'EUR', goals: {}, outreachTarget: 10, brain: '', business: {} },
+    habits: [], tasks: [], clients: [], leads: [], money: [], ideas: [], notes: [], reports: [], results: [], requests: [], sheets: [], invoices: [], proposals: [],
     outreach: {},
   };
 }
@@ -166,6 +166,22 @@ const CLEAN = {
   notes(i) {
     return { title: str(i.title, 160), body: str(i.body, 6000), by: str(i.by, 20), createdAt: str(i.createdAt, 30) };
   },
+  invoices(i) {
+    const items = Array.isArray(i.items) ? i.items.slice(0, 30).map(x => ({ desc: str(x && x.desc, 200), amount: Math.round(num(x && x.amount, 0, 1e7) * 100) / 100 })).filter(x => x.desc || x.amount) : [];
+    return {
+      number: str(i.number, 30), clientId: idOk(i.clientId) ? i.clientId : '', billTo: str(i.billTo, 300), items,
+      issued: isYmd(i.issued) ? i.issued : '', due: isYmd(i.due) ? i.due : '', status: ['draft', 'sent', 'paid'].includes(i.status) ? i.status : 'draft',
+      paidOn: isYmd(i.paidOn) ? i.paidOn : '', note: str(i.note, 600), moneyId: idOk(i.moneyId) ? i.moneyId : '',
+    };
+  },
+  proposals(i) {
+    const items = Array.isArray(i.items) ? i.items.slice(0, 20).map(x => ({ name: str(x && x.name, 120), detail: str(x && x.detail, 400), price: Math.round(num(x && x.price, 0, 1e7) * 100) / 100, monthly: !!(x && x.monthly) })).filter(x => x.name) : [];
+    return {
+      title: str(i.title, 160), to: str(i.to, 160), leadId: idOk(i.leadId) ? i.leadId : '', intro: str(i.intro, 2000), items,
+      status: ['draft', 'sent', 'accepted', 'declined'].includes(i.status) ? i.status : 'draft', sentOn: isYmd(i.sentOn) ? i.sentOn : '',
+      decidedOn: isYmd(i.decidedOn) ? i.decidedOn : '', followUp: isYmd(i.followUp) ? i.followUp : '', validUntil: isYmd(i.validUntil) ? i.validUntil : '', createdAt: str(i.createdAt, 30), by: str(i.by, 20),
+    };
+  },
   sheets(i) {
     const rows = Array.isArray(i.rows) ? i.rows.slice(0, 200).map(r => ({
       name: str(r && r.name, 120), area: str(r && r.area, 80), phone: str(r && r.phone, 40), website: str(r && r.website, 200),
@@ -214,6 +230,7 @@ export function applyOp(state, op) {
     case 'set': {
       if (op.k === 'ownerName') state.settings.ownerName = str(op.v, 40);
       else if (op.k === 'focus') state.settings.focus = str(op.v, 200);
+      else if (op.k === 'business') { const v = op.v && typeof op.v === 'object' ? op.v : {}; state.settings.business = { name: str(v.name, 120), address: str(v.address, 300), email: str(v.email, 120), phone: str(v.phone, 40), iban: str(v.iban, 40), bic: str(v.bic, 20), vat: str(v.vat, 30), terms: Math.round(num(v.terms, 0, 120)) || 14 }; }
       else if (op.k === 'brain') state.settings.brain = str(op.v, 20000);
       else if (op.k === 'outreachTarget') state.settings.outreachTarget = Math.round(num(op.v, 0, 500));
       else return false;
@@ -264,6 +281,7 @@ export function normalise(raw) {
   s.rev = Number(raw.rev) || 0; s.updatedAt = raw.updatedAt || null;
   Object.assign(s.settings, raw.settings || {});
   s.settings.goals = (raw.settings && raw.settings.goals) || {};
+  s.settings.business = (raw.settings && raw.settings.business) || {};
   for (const c of COLLECTIONS) if (Array.isArray(raw[c])) s[c] = raw[c];
   if (raw.outreach && typeof raw.outreach === 'object') s.outreach = raw.outreach;
   return s;

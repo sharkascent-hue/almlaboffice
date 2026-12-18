@@ -1,10 +1,13 @@
 /* ALM Lab HQ — the one server endpoint behind the app.
    /api/hq?a=status|setup|login|logout|state|ops|chat|history|clearchat|ingest|lead */
-import { emptyState, normalise, applyOps, newId, isYmd, ymd } from '../shared/core.js';
+import crypto from 'node:crypto';
+import { emptyState, normalise, applyOps, newId, isYmd, ymd, sumAds, addMonths } from '../shared/core.js';
 import { AGENT_IDS } from '../shared/agents.js';
 import { storageReady, readDoc, writeDoc, updateDoc, deleteDoc } from './_lib/store.js';
 import { loadAuth, setupOpen, doSetup, doLogin, sessionCookie, clearCookie, isSignedIn, ingestAllowed } from './_lib/auth.js';
 import { runChat, loadChat, aiClient } from './_lib/agents.js';
+import { loadMeta } from './_lib/meta.js';
+import { syncAds } from './_lib/adsync.js';
 
 export const config = { maxDuration: 300 };
 
@@ -125,6 +128,51 @@ export default async function handler(req, res) {
 
     const auth = await loadAuth();
 
+    /* ---- pages you can send to clients: invoice, proposal, monthly report (signed links, no sign-in) ---- */
+    const shareSig = (kind, id, m) => crypto.createHmac('sha256', auth.secret).update(kind + ':' + id + ':' + (m || '')).digest('base64url').slice(0, 24);
+    const shareOk = (kind, id, m, sig) => { if (!auth || !sig) return false; const x = Buffer.from(shareSig(kind, id, m)), y = Buffer.from(String(sig)); return x.length === y.length && crypto.timingSafeEqual(x, y); };
+    if (a === 'public' || a === 'decide') {
+      const kind = url.searchParams.get('kind'), id = url.searchParams.get('id') || '', m = url.searchParams.get('m') || '', sig = url.searchParams.get('s');
+      if (!['invoice', 'proposal', 'report'].includes(kind) || !shareOk(kind, id, m, sig)) return send(res, 404, { error: 'This link is not valid.' });
+      const state = await loadState(), biz = state.settings.business || {};
+      const business = { name: biz.name || 'ALM Lab', address: biz.address || '', email: biz.email || '', phone: biz.phone || '', iban: biz.iban || '', bic: biz.bic || '', vat: biz.vat || '', site: 'almlabmarketing.com' };
+      if (kind === 'invoice') {
+        const inv = state.invoices.find(x => x.id === id); if (!inv) return send(res, 404, { error: 'Not found' });
+        const c = state.clients.find(x => x.id === inv.clientId);
+        return send(res, 200, { business, invoice: { ...inv, clientName: c ? c.name : '', total: inv.items.reduce((t, x) => t + x.amount, 0) } });
+      }
+      if (kind === 'proposal') {
+        const pr = state.proposals.find(x => x.id === id); if (!pr) return send(res, 404, { error: 'Not found' });
+        if (a === 'decide') {
+          if (req.method !== 'POST') return send(res, 405, { error: 'POST only' });
+          const b = await readBody(req, 2000) || {};
+          if (!['accepted', 'declined'].includes(b.decision) || pr.status === 'accepted' || pr.status === 'declined') return send(res, 400, { error: 'Already decided.' });
+          await updateDoc('state', emptyState, raw => { Object.assign(raw, normalise(raw)); applyOps(raw, [{ t: 'upsert', c: 'proposals', item: { id, status: b.decision, decidedOn: ymd(new Date()) } }]); raw.rev = (raw.rev || 0) + 1; raw.updatedAt = new Date().toISOString(); });
+          return send(res, 200, { ok: true });
+        }
+        return send(res, 200, { business, proposal: pr });
+      }
+      // monthly results report for one client
+      const c = state.clients.find(x => x.id === id); if (!c || !/^\d{4}-\d{2}$/.test(m)) return send(res, 404, { error: 'Not found' });
+      const ads = (await readDoc('ads'))?.data;
+      const range = ym => ({ since: ym + '-01', until: ym + '-31' });
+      const calc = ym => {
+        const r = range(ym), out = { google: 0, facebook: 0, other: 0, spendLogged: 0, metaSpend: 0, metaLeads: 0, metaClicks: 0, metaImpr: 0 };
+        for (const x of state.results) if (x.clientId === c.id && x.date >= r.since && x.date <= r.until) { out[x.platform] += x.leads; out.spendLogged += x.spend || 0; }
+        const acct = ads && c.adAccountId ? ads.accounts.find(a2 => a2.id === c.adAccountId) : null;
+        if (acct) { const v = sumAds(acct, r.since, r.until); out.metaSpend = v.spend; out.metaLeads = v.results; out.metaClicks = v.clicks; out.metaImpr = v.impressions; }
+        out.leads = out.google + out.other + Math.max(out.facebook, out.metaLeads); out.spend = out.spendLogged + out.metaSpend;
+        return out;
+      };
+      const acct = ads && c.adAccountId ? ads.accounts.find(a2 => a2.id === c.adAccountId) : null;
+      const daily = [];
+      for (let d = 1; d <= 31; d++) { const day = m + '-' + String(d).padStart(2, '0'); if (Number.isNaN(Date.parse(day)) || new Date(day + 'T12:00:00Z').getUTCMonth() + 1 !== Number(m.slice(5))) continue;
+        let n = 0; for (const x of state.results) if (x.clientId === c.id && x.date === day) n += x.leads;
+        if (acct) { const v = sumAds(acct, day, day); n += Math.max(0, v.results - state.results.filter(x => x.clientId === c.id && x.date === day && x.platform === 'facebook').reduce((t, x) => t + x.leads, 0)); }
+        daily.push([day, n]); }
+      return send(res, 200, { business, client: { name: c.name, services: c.services }, month: m, now: calc(m), before: calc(addMonths(m, -1)), daily, campaigns: acct && acct.campaigns ? acct.campaigns.map(k => ({ name: k.name, status: k.status, spend: k.spend7, leads: k.results7 })) : [], syncedAt: ads && ads.syncedAt });
+    }
+
     if (a === 'status') {
       return send(res, 200, { ok: true, hasPassword: !!auth && !setupOpen(auth), setupOpen: setupOpen(auth), signedIn: isSignedIn(req, auth) && !setupOpen(auth), ai: !!aiClient(req) });
     }
@@ -164,6 +212,19 @@ export default async function handler(req, res) {
         raw.rev = (raw.rev || 0) + 1; raw.updatedAt = new Date().toISOString();
       });
       return send(res, 200, { state: normalise(saved) });
+    }
+    if (a === 'adsync') {
+      const m = await loadMeta();
+      if (!m || !m.userToken) return send(res, 400, { error: 'Connect Facebook in the Social tab first (reconnect if you connected before today, to allow ad numbers).' });
+      try { const r = await syncAds(m.userToken); const ads = (await readDoc('ads'))?.data; return send(res, 200, { ...r, ads }); }
+      catch (e) { return send(res, 502, { error: 'Meta said: ' + String(e.message).slice(0, 200) }); }
+    }
+    if (a === 'share') {
+      const b = await readBody(req, 2000) || {};
+      if (!['invoice', 'proposal', 'report'].includes(b.kind) || !b.id) return send(res, 400, { error: 'Bad request' });
+      const m = b.kind === 'report' ? String(b.m || '') : '';
+      const host = 'https://' + (req.headers['x-forwarded-host'] || req.headers.host);
+      return send(res, 200, { url: `${host}/${b.kind}.html?id=${encodeURIComponent(b.id)}${m ? '&m=' + m : ''}&s=${shareSig(b.kind, b.id, m)}` });
     }
     if (a === 'history') {
       const agent = url.searchParams.get('agent');

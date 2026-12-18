@@ -1,0 +1,19 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow"><link rel="icon" href="/img/favicon-96x96.png"><link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet"><link rel="stylesheet" href="/public.css"><title>Proposal</title></head><body><div class="page" id="root"><p class="mute">Loading…</p></div>
+<script type="module">
+import { esc, eur, date, load, brand, q } from "/public.js";
+const d = await load("proposal");
+if (d) { const b = d.business, p = d.proposal;
+const monthly = p.items.filter(x => x.monthly).reduce((t, x) => t + x.price, 0), once = p.items.filter(x => !x.monthly).reduce((t, x) => t + x.price, 0);
+document.title = p.title + " · " + b.name;
+const decided = p.status === "accepted" || p.status === "declined";
+document.getElementById("root").innerHTML = `<div class="top">${brand(b)}<div class="small mute" style="text-align:right">Proposal for<br><b style="color:#111418;font-size:16px">${esc(p.to)}</b>${p.validUntil ? `<br>Valid until ${esc(date(p.validUntil))}` : ""}</div></div>
+<h1>${esc(p.title)}</h1>${p.intro ? `<p style="white-space:pre-wrap">${esc(p.intro)}</p>` : ""}
+<table><tr><th>What you get</th><th class="r">Price</th></tr>${p.items.map(x => `<tr><td><b>${esc(x.name)}</b>${x.detail ? `<div class="mute small" style="white-space:pre-wrap">${esc(x.detail)}</div>` : ""}</td><td class="r">${eur(x.price, 0)}${x.monthly ? "<span class=mute> /month</span>" : ""}</td></tr>`).join("")}</table>
+<div class="grid">${monthly ? `<div class="tile"><div class="v">${eur(monthly, 0)}</div><div class="l">per month</div></div>` : ""}${once ? `<div class="tile"><div class="v">${eur(once, 0)}</div><div class="l">one-off</div></div>` : ""}</div>
+<div class="small mute">Ad spend, if any, is paid by you directly to Google or Meta.</div>
+<div id="act" class="noprint" style="margin-top:24px;display:flex;gap:10px;flex-wrap:wrap">${decided ? `<span class="pill ${p.status === "accepted" ? "ok" : "late"}">${p.status === "accepted" ? "Accepted" : "Declined"} ${esc(date(p.decidedOn))}</span>` : `<button class="btn go" data-d="accepted">Accept proposal</button><button class="btn ghost" data-d="declined">Not right now</button>`}</div>
+<p class="small mute" style="margin-top:24px">Questions? ${esc([b.email, b.phone].filter(Boolean).join(" · "))}</p>`;
+document.getElementById("act").addEventListener("click", async e => { const btn = e.target.closest("[data-d]"); if (!btn) return; btn.disabled = true;
+const r = await fetch(`/api/hq?a=decide&kind=proposal&id=${encodeURIComponent(q.get("id"))}&s=${encodeURIComponent(q.get("s"))}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ decision: btn.dataset.d }) });
+document.getElementById("act").innerHTML = r.ok ? (btn.dataset.d === "accepted" ? "<b style=\"color:#1f9e43\">Thank you! We will be in touch today to get started.</b>" : "<b>Thanks for letting us know.</b>") : "<b>Something went wrong. Please reply to the message instead.</b>"; }); }
+</script></body></html>

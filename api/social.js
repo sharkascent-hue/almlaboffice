@@ -25,6 +25,39 @@ const mediaUrl = (req, secret, pathname) => { const e = Date.now() + MEDIA_TTL; 
 const loadPosts = async () => ((await readDoc('posts'))?.data?.items) || [];
 const savePost = (post) => updateDoc('posts', () => ({ items: [] }), d => { d.items = Array.isArray(d.items) ? d.items : []; const i = d.items.findIndex(x => x.id === post.id); if (i >= 0) d.items[i] = post; else d.items.push(post); d.items = d.items.slice(-200); });
 
+/** Sends a saved post to Facebook and/or Instagram now. */
+export async function publish(req, auth, page, post) {
+  const link = mediaUrl(req, auth.secret, post.pathname), caption = post.caption, kind = post.kind;
+  post.status = 'sent'; post.publishedAt = new Date().toISOString();
+  if (post.want.fb) {
+    try {
+      const r = kind === 'video'
+        ? await graph(`/${page.id}/videos`, { file_url: link, description: caption, access_token: page.token }, 'POST')
+        : await graph(`/${page.id}/photos`, { url: link, caption, access_token: page.token }, 'POST');
+      post.fb = { status: 'posted', id: r.post_id || r.id };
+    } catch (e) { post.fb = { status: 'error', error: e.message }; }
+  }
+  if (post.want.ig) {
+    if (!page.ig) post.ig = { status: 'error', error: 'This Page has no Instagram business account linked.' };
+    else try {
+      const r = await graph(`/${page.ig.id}/media`, kind === 'video'
+        ? { media_type: 'REELS', video_url: link, caption, share_to_feed: 'true', access_token: page.token }
+        : { image_url: link, caption, access_token: page.token }, 'POST');
+      post.ig = { status: 'processing', container: r.id, account: page.ig.username };
+    } catch (e) { post.ig = { status: 'error', error: e.message }; }
+  }
+  await savePost(post);
+  return post;
+}
+
+/** Publishes every scheduled post whose time has come. Used by the HQ while open and by the daily job. */
+export async function publishDue(req, auth) {
+  const m = await loadMeta(); if (!m) return 0;
+  const due = (await loadPosts()).filter(p => p.status === 'scheduled' && Date.parse(p.scheduledAt) <= Date.now());
+  for (const p of due) { const page = m.pages.find(x => x.id === p.page.id); if (!page) { p.status = 'sent'; p.fb = p.want.fb ? { status: 'error', error: 'Page no longer connected' } : null; await savePost(p); continue; } await publish(req, auth, page, p); }
+  return due.length;
+}
+
 export default async function handler(req, res) {
   const url = new URL(req.url, 'http://x');
   const a = url.searchParams.get('a') || 'state';
@@ -63,6 +96,8 @@ export default async function handler(req, res) {
       const m = await loadMeta();
       return send(res, 200, { ready: metaReady(), meta: publicMeta(m), posts: (await loadPosts()).slice().reverse().slice(0, 40) });
     }
+    if (a === 'due') { const n = await publishDue(req, auth); return send(res, 200, { published: n }); }
+    if (a === 'unschedule') { const b = await readBody(req, 2000) || {}; const p = (await loadPosts()).find(x => x.id === b.id); if (p && p.status === 'scheduled') { await updateDoc('posts', () => ({ items: [] }), d => { d.items = d.items.filter(x => x.id !== p.id); }); try { await del(p.pathname); } catch { /* gone */ } } return send(res, 200, { ok: true }); }
     if (a === 'disconnect') { await deleteDoc('meta'); return send(res, 200, { ok: true }); }
     if (a === 'page') {
       const b = await readBody(req, 2000) || {};
@@ -91,25 +126,10 @@ export default async function handler(req, res) {
       if (!page) return send(res, 400, { error: 'Choose a Facebook Page.' });
       if (!String(b.pathname || '').startsWith('media/')) return send(res, 400, { error: 'Upload a video or photo first.' });
       const kind = b.kind === 'image' ? 'image' : 'video', caption = String(b.caption || '').slice(0, 2200);
-      const link = mediaUrl(req, auth.secret, b.pathname);
-      const post = { id: newId('p'), createdAt: new Date().toISOString(), kind, caption, pathname: b.pathname, page: { id: page.id, name: page.name }, fb: null, ig: null };
-      if (b.fb) {
-        try {
-          const r = kind === 'video'
-            ? await graph(`/${page.id}/videos`, { file_url: link, description: caption, access_token: page.token }, 'POST')
-            : await graph(`/${page.id}/photos`, { url: link, caption, access_token: page.token }, 'POST');
-          post.fb = { status: 'posted', id: r.post_id || r.id };
-        } catch (e) { post.fb = { status: 'error', error: e.message }; }
-      }
-      if (b.ig) {
-        if (!page.ig) post.ig = { status: 'error', error: 'This Page has no Instagram business account linked.' };
-        else try {
-          const r = await graph(`/${page.ig.id}/media`, kind === 'video'
-            ? { media_type: 'REELS', video_url: link, caption, share_to_feed: 'true', access_token: page.token }
-            : { image_url: link, caption, access_token: page.token }, 'POST');
-          post.ig = { status: 'processing', container: r.id, account: page.ig.username };
-        } catch (e) { post.ig = { status: 'error', error: e.message }; }
-      }
+      const post = { id: newId('p'), createdAt: new Date().toISOString(), kind, caption, pathname: b.pathname, page: { id: page.id, name: page.name }, want: { fb: !!b.fb, ig: !!b.ig }, fb: null, ig: null };
+      const when = Date.parse(b.scheduledAt || '');
+      if (when && when > Date.now() + 60_000) { post.scheduledAt = new Date(when).toISOString(); post.status = 'scheduled'; await savePost(post); return send(res, 200, { post }); }
+      await publish(req, auth, page, post);
       await savePost(post);
       return send(res, 200, { post });
     }

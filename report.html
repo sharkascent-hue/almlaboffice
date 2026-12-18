@@ -1,0 +1,17 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow"><link rel="icon" href="/img/favicon-96x96.png"><link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet"><link rel="stylesheet" href="/public.css"><title>Monthly report</title></head><body><div class="page" id="root"><p class="mute">Loading…</p></div>
+<script type="module">
+import { esc, eur, load, brand } from "/public.js";
+const d = await load("report");
+if (d) { const b = d.business, n = d.now, p = d.before, mName = new Date(d.month + "-15").toLocaleDateString("en-IE", { month: "long", year: "numeric" });
+const ch = (a, c) => c ? ` <span class="small" style="color:${a >= c ? "#1f9e43" : "#9b1c1c"}">${a >= c ? "▲" : "▼"} ${Math.abs(Math.round((a - c) / c * 100))}%</span>` : "";
+const cpl = n.leads && n.spend ? n.spend / n.leads : 0, max = Math.max(1, ...d.daily.map(x => x[1]));
+document.title = d.client.name + " · " + mName + " report";
+document.getElementById("root").innerHTML = `<div class="top">${brand(b)}<div class="small mute" style="text-align:right">Monthly results<br><b style="color:#111418;font-size:16px">${esc(mName)}</b></div></div>
+<h1>${esc(d.client.name)}</h1><p class="mute">Here is what your marketing brought in this month.</p>
+<div class="grid"><div class="tile"><div class="v">${n.leads}${ch(n.leads, p.leads)}</div><div class="l">Leads (enquiries) this month</div></div>${n.spend ? `<div class="tile"><div class="v">${eur(n.spend, 0)}</div><div class="l">Ad spend</div></div><div class="tile"><div class="v">${cpl ? eur(cpl, 2) : "–"}</div><div class="l">Cost per lead</div></div>` : ""}${n.metaClicks ? `<div class="tile"><div class="v">${n.metaClicks.toLocaleString("en-IE")}</div><div class="l">Clicks from Facebook & Instagram</div></div>` : ""}</div>
+<div class="box"><b>Leads per day</b><div class="bars">${d.daily.map(x => `<i title="${x[0]}: ${x[1]}" style="height:${x[1] / max * 100}%"></i>`).join("")}</div></div>
+<table><tr><th>Where leads came from</th><th class="r">${esc(mName)}</th><th class="r">Month before</th></tr>${n.google || p.google ? `<tr><td>Google Ads</td><td class="r">${n.google}</td><td class="r">${p.google}</td></tr>` : ""}${(n.metaLeads || n.facebook || p.metaLeads || p.facebook) ? `<tr><td>Facebook & Instagram</td><td class="r">${Math.max(n.facebook, n.metaLeads)}</td><td class="r">${Math.max(p.facebook, p.metaLeads)}</td></tr>` : ""}${n.other || p.other ? `<tr><td>Other</td><td class="r">${n.other}</td><td class="r">${p.other}</td></tr>` : ""}<tr class="total"><td>Total</td><td class="r">${n.leads}</td><td class="r">${p.leads}</td></tr></table>
+${d.campaigns.length ? `<table><tr><th>Facebook campaigns, last 7 days</th><th class="r">Spend</th><th class="r">Leads</th></tr>${d.campaigns.map(k => `<tr><td>${esc(k.name)}</td><td class="r">${eur(k.spend, 0)}</td><td class="r">${k.leads}</td></tr>`).join("")}</table>` : ""}
+<p class="small mute">Prepared by ${esc(b.name)}. Questions? ${esc([b.email, b.phone].filter(Boolean).join(" · "))}</p>
+<div class="noprint"><button class="btn ghost" onclick="print()">Download / print PDF</button></div>`; }
+</script></body></html>

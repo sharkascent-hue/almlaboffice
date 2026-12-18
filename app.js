@@ -8,7 +8,22 @@ VIEWS.social = socialView;
 const TABS = [['board', 'Board'], ['reports', 'Reports'], ['leads', 'Leads'], ['clients', 'Clients'], ['ads', 'Ads'], ['money', 'Money'], ['growth', 'Growth'], ['social', 'Social'], ['brain', 'Brain'], ['studio', 'Studio']];
 let studio = null, studioMounted = false;
 
+/* Remember where you are, so a refresh keeps you on the same tab, sub-tab and scroll position. */
+const UI_KEYS = ['tab', 'week', 'filter', 'reportTab', 'leadStage', 'adsRange', 'month'];
+function rememberUI() {
+  try { sessionStorage.setItem('almlab_hq_ui', JSON.stringify(Object.fromEntries(UI_KEYS.map(k => [k, S[k]])))); } catch { /* private mode */ }
+  const want = '#/' + S.tab;
+  if (!location.hash.startsWith(want)) history.replaceState(null, '', want);
+}
+function restoreUI() {
+  try { const u = JSON.parse(sessionStorage.getItem('almlab_hq_ui') || 'null'); if (u) for (const k of UI_KEYS) if (u[k] != null) S[k] = u[k]; } catch { /* nothing saved */ }
+  const m = /^#\/?([a-z]+)/.exec(location.hash);
+  if (m && TABS.some(t => t[0] === m[1])) S.tab = m[1];
+}
+addEventListener('beforeunload', () => { try { sessionStorage.setItem('almlab_hq_scroll', String(scrollY)); } catch { /* ignore */ } });
+addEventListener('hashchange', () => { const m = /^#\/?([a-z]+)/.exec(location.hash); if (m && m[1] !== S.tab && TABS.some(t => t[0] === m[1])) { S.tab = m[1]; draw(); } });
 function draw() {
+  rememberUI();
   const name = S.data.settings.ownerName;
   $('#title').textContent = name ? name + (/s$/i.test(name) ? "' HQ" : "'s HQ") : 'ALM Lab HQ';
   $('#tabs').innerHTML = TABS.map(([id, label]) => `<button class="tab" role="tab" data-act="tab" data-tab="${id}" aria-selected="${S.tab === id}">${label}</button>`).join('');
@@ -28,7 +43,7 @@ function draw() {
   view.innerHTML = VIEWS[S.tab]();
 }
 setRender(draw);
-on('tab', el => { S.tab = el.dataset.tab; draw(); scrollTo(0, 0); });
+on('tab', el => { S.tab = el.dataset.tab; history.pushState(null, '', '#/' + S.tab); draw(); scrollTo(0, 0); });
 
 /* ---------- sign in / first-time setup ---------- */
 function gate(html) { $('#app').hidden = true; const g = $('#gate'); g.hidden = false; g.innerHTML = `<div class="gate-box"><img src="/img/logo.png" alt="ALM Lab">${html}</div>`; return g; }
@@ -58,6 +73,7 @@ function showSetup() {
 async function start(firstTime) {
   $('#gate').hidden = true; $('#app').hidden = false;
   draw();
+  try { const y = Number(sessionStorage.getItem('almlab_hq_scroll')); if (y) requestAnimationFrame(() => scrollTo(0, y)); } catch { /* ignore */ }
   await refresh();
   if (firstTime === true && !S.data.habits.length) {
     commit([['Reply to every new lead', '#f5b83d'], ['Send 10 outreach messages', '#35e15d'], ['Post 1 piece of content', '#ff7ab8']].map(([name, color]) => ({ t: 'upsert', c: 'habits', item: { id: newId('h'), name, color } })));
@@ -75,7 +91,7 @@ on('menu', () => openSheet({
 on('signout', async () => { try { await api('logout', {}); } catch { /* signing out locally anyway */ } clearCache(); closeSheet(); location.reload(); });
 
 async function boot() {
-  if (location.hash.startsWith('#social')) S.tab = 'social';
+  restoreUI();
   const cached = loadCache();
   try {
     const st = await api('status');

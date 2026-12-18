@@ -3,7 +3,8 @@ import {
   AREAS, LEAD_STAGES, OPEN_STAGES, SERVICES, newId, addDays, weekDays, monthOf, addMonths, daysBetween,
   tasksOn, taskDoneOn, habitStreak, monthMoney, monthlyRetainers, sumAds,
 } from './shared/core.js';
-import { S, esc, today, money, count, hours, dShort, dLong, dWeekday, monthName, stamp, change, commit, render, on, toast, openSheet, $ } from './lib.js';
+import { invoicesSection, proposalsSection } from './docs.js';
+import { S, esc, today, money, count, hours, dShort, dLong, dWeekday, monthName, stamp, change, commit, render, on, toast, openSheet, api, $ } from './lib.js';
 
 const areaOf = id => AREAS.find(a => a.id === id) || AREAS[AREAS.length - 1];
 const clientOf = id => S.data.clients.find(c => c.id === id);
@@ -292,10 +293,11 @@ function leadsView() {
       ${tile(money(f.pipeline), 'Value of open leads')}
       ${tile(count(wonMonth.length), `Won in ${monthName(ym)}`, wonMonth.length ? `Worth <b>${money(wonMonth.reduce((s, l) => s + (l.value || 0), 0))}</b>` : '')}
     </div>
-    <div class="row"><button class="btn primary" data-act="lead-add">+ Add lead</button></div>
+    <div class="row"><button class="btn primary" data-act="lead-add">+ Add lead</button><button class="btn" data-act="prop-add">+ Proposal</button></div>
     ${(st.sheets || []).length ? `<section class="card"><h3>Call sheets</h3>${st.sheets.slice().reverse().slice(0, 10).map(sh => { const n = sh.rows.filter(r => r.done).length; return `<a class="list-item" href="/sheet.html?id=${sh.id}" style="color:inherit;text-decoration:none;display:block"><div class="spread"><div class="li-title">${esc(sh.title)}</div><span class="pill ${n === sh.rows.length ? 'good' : ''}">${n}/${sh.rows.length}</span></div><div class="li-sub">${AGENT_LABEL[sh.by] || 'You'} · ${stamp(sh.createdAt)}</div></a>`; }).join('')}</section>` : ''}
     <div class="chips" role="group" aria-label="Stage">${[['open', 'All open'], ...LEAD_STAGES.map(s => [s.id, s.label])].map(([id, l]) => `<button class="chip" data-act="lead-filter" data-s="${id}" aria-pressed="${S.leadStage === id}">${l} <span class="count">${counts[id]}</span></button>`).join('')}</div>
-    ${shown.map(card).join('') || `<section class="card"><p class="empty">${st.leads.length ? 'No leads at this stage.' : 'No leads yet. Add one, or wait for the next enquiry from your website: it will land here by itself.'}</p></section>`}`;
+    ${shown.map(card).join('') || `<section class="card"><p class="empty">${st.leads.length ? 'No leads at this stage.' : 'No leads yet. Add one, or wait for the next enquiry from your website: it will land here by itself.'}</p></section>`}
+    ${proposalsSection()}`;
 }
 function leadSheet(l) {
   const isNew = !l; const t = today();
@@ -342,7 +344,8 @@ function clientsView() {
         <div class="kv"><div><b>${c.retainer ? money(c.retainer) : '–'}</b><span>Per month</span></div><div><b>${openTasks}</b><span>Open tasks</span></div><div><b>${v ? money(v.spend) : '–'}</b><span>Ad spend, last 7 days</span></div></div>
         ${logged(addDays(today(), -6), today(), c.id).leads ? `<div class="li-sub" style="margin-top:8px;color:var(--green-soft)">${logged(addDays(today(), -6), today(), c.id).leads} leads logged in the last 7 days</div>` : ''}
         ${v ? `<div class="li-sub" style="margin-top:8px">${v.results} lead${v.results === 1 ? '' : 's'} from ads in the last 7 days${v.cpr ? ' · ' + money(v.cpr) + ' each' : ''}</div>` : acct ? `<div class="li-sub" style="margin-top:8px">Ad account: ${acct.status === 'no_spend' ? 'no spend in the last 30 days' : esc(acct.note || 'cannot be read')}</div>` : ''}
-      </button></article>`;
+      </button>
+      <div class="entity-actions">${c.status === 'active' ? `<button class="btn sm" data-act="report-send" data-id="${c.id}">Send monthly report</button><button class="btn sm" data-act="inv-add-client" data-id="${c.id}">Invoice</button>` : ''}</div></article>`;
   };
   return `<div class="tiles">
       ${tile(count(active.length), 'Active clients')}
@@ -475,6 +478,7 @@ function syncedAdsView() {
   };
   return `<div class="chips" role="group" aria-label="Period">${ranges.map(([id, l]) => `<button class="chip" data-act="ads-range" data-r="${id}" aria-pressed="${S.adsRange === id}">${l}</button>`).join('')}</div>
     <section class="card"><h2>Client ads on Facebook & Instagram</h2>
+      <div class="row wrap" style="margin-top:8px"><button class="btn sm" data-act="ads-refresh">↻ Refresh from Meta now</button><span class="small dim">Also refreshes by itself every morning.</span></div>
       <p class="small muted" style="margin-top:4px">${dShort(win.since)} – ${dShort(win.until)} · Real numbers from Meta, synced ${stamp(ads.syncedAt)}. "Leads" are lead-form leads plus message conversations started.</p>
       <div class="tiles" style="margin-top:14px">
         ${tile(money(tot.spend), 'Spend across all client accounts', before && before.spend ? `Week before: <b>${money(before.spend)}</b> · ${change(tot.spend, before.spend)}` : '')}
@@ -490,6 +494,11 @@ function syncedAdsView() {
     ${blocked.length ? `<details class="fold"><summary>Can't be read right now (${blocked.length})</summary><div style="padding-bottom:12px">${blocked.map(a => `<div class="list-item"><div class="li-title">${esc(acctName(a))}</div><div class="li-sub">${esc(a.note || 'Could not be read.')}</div></div>`).join('')}</div></details>` : ''}`;
 }
 on('ads-range', el => { S.adsRange = el.dataset.r; render(); });
+on('ads-refresh', async el => {
+  el.disabled = true; el.textContent = 'Refreshing… (up to a minute)';
+  try { const r = await api('adsync', {}); S.ads = r.ads; render(); toast(`Updated ${r.accounts} ad accounts`); }
+  catch (e) { toast(e.message); el.disabled = false; el.textContent = '↻ Refresh from Meta now'; }
+});
 
 /* =====================================================================  MONEY  */
 const IN_CATS = ['Retainer', 'One-off job', 'Website build', 'Ad management fee', 'Other'];
@@ -513,6 +522,7 @@ function moneyView() {
       <tr><td>Retainers logged</td><td>${money(retLogged, true)}</td><td colspan="2" style="color:var(--grey)">${money(mrr)} expected from active clients</td></tr>
     </table></div></section>
     ${cats.length ? `<section class="card"><h3>Where it came from and went</h3><table class="tbl" style="margin-top:6px">${cats.map(([k, v]) => `<tr><td>${esc(k.split(':')[1])} <span class="pill ${k.startsWith('in') ? 'good' : ''}">${k.startsWith('in') ? 'In' : 'Out'}</span></td><td>${money(v, true)}</td></tr>`).join('')}</table></section>` : ''}
+    ${invoicesSection()}
     <section class="card"><h3>Everything logged in ${monthName(ym)}</h3>${entries.map(m => { const c = clientOf(m.clientId); return `<button class="list-item" data-act="money-edit" data-id="${m.id}"><div class="spread"><div><div class="li-title">${esc(m.note || m.category)}</div><div class="li-sub">${dShort(m.date)} · ${esc(m.category)}${c ? ' · ' + esc(c.name) : ''}</div></div><b class="num ${m.type === 'in' ? 'up' : ''}" style="white-space:nowrap">${m.type === 'in' ? '+' : '−'}${money(m.amount, true)}</b></div></button>`; }).join('') || '<p class="empty">Nothing logged for this month yet.</p>'}</section>`;
 }
 function moneySheet(m) {

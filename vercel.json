@@ -1,24 +1,61 @@
 {
-  "regions": ["dub1"],
+  "regions": [
+    "dub1"
+  ],
   "functions": {
-    "api/hq.js": { "maxDuration": 300 },
-    "api/social.js": { "maxDuration": 300 },
-    "api/meta.js": { "maxDuration": 60 }
+    "api/hq.js": {
+      "maxDuration": 300
+    },
+    "api/social.js": {
+      "maxDuration": 300
+    },
+    "api/meta.js": {
+      "maxDuration": 60
+    },
+    "api/cron.js": {
+      "maxDuration": 300
+    }
   },
   "headers": [
     {
       "source": "/(.*)",
       "headers": [
-        { "key": "Cache-Control", "value": "no-cache" },
-        { "key": "X-Robots-Tag", "value": "noindex, nofollow" },
-        { "key": "Referrer-Policy", "value": "no-referrer" },
-        { "key": "X-Frame-Options", "value": "DENY" },
-        { "key": "X-Content-Type-Options", "value": "nosniff" }
+        {
+          "key": "Cache-Control",
+          "value": "no-cache"
+        },
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
+        },
+        {
+          "key": "X-Frame-Options",
+          "value": "DENY"
+        },
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        }
       ]
     },
     {
       "source": "/vendor/(.*)",
-      "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    }
+  ],
+  "crons": [
+    {
+      "path": "/api/cron",
+      "schedule": "0 6 * * *"
     }
   ]
 }

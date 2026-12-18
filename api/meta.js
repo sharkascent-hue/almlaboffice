@@ -4,7 +4,7 @@ import { storageReady } from './_lib/store.js';
 import { loadAuth, isSignedIn } from './_lib/auth.js';
 import { SCOPES, metaReady, sign, signedOk, finishConnect } from './_lib/meta.js';
 
-const back = (res, msg) => { res.statusCode = 302; res.setHeader('Location', '/#social' + (msg ? '?m=' + encodeURIComponent(msg) : '')); res.setHeader('Cache-Control', 'no-store'); res.end(); };
+const back = (res, msg) => { res.statusCode = 302; res.setHeader('Location', '/#/social' + (msg ? '?m=' + encodeURIComponent(msg) : '')); res.setHeader('Cache-Control', 'no-store'); res.end(); };
 
 export default async function handler(req, res) {
   const url = new URL(req.url, 'http://x');

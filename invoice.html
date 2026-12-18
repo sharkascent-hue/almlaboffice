@@ -1,0 +1,15 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow"><link rel="icon" href="/img/favicon-96x96.png"><link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet"><link rel="stylesheet" href="/public.css"><title>Invoice</title></head><body><div class="page" id="root"><p class="mute">Loading…</p></div>
+<script type="module">
+import { esc, eur, date, load, brand } from "/public.js";
+const d = await load("invoice");
+if (d) { const b = d.business, v = d.invoice, late = v.status !== "paid" && v.due && v.due < new Date().toISOString().slice(0,10);
+document.title = "Invoice " + v.number + " · " + b.name;
+document.getElementById("root").innerHTML = `<div class="top">${brand(b)}<div style="text-align:right"><h1>Invoice</h1><div class="mute">No. ${esc(v.number)}</div><div style="margin-top:6px">${v.status === "paid" ? `<span class="pill ok">Paid ${esc(date(v.paidOn))}</span>` : late ? `<span class="pill late">Overdue</span>` : `<span class="pill">Due ${esc(date(v.due))}</span>`}</div></div></div>
+<div style="display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap"><div><div class="small mute">Bill to</div><b>${esc(v.clientName || "")}</b><div style="white-space:pre-wrap">${esc(v.billTo)}</div></div><div style="text-align:right"><div class="small mute">Issued</div>${esc(date(v.issued))}<div class="small mute" style="margin-top:6px">Due</div>${esc(date(v.due))}</div></div>
+<table><tr><th>Description</th><th class="r">Amount</th></tr>${v.items.map(x => `<tr><td>${esc(x.desc)}</td><td class="r">${eur(x.amount)}</td></tr>`).join("")}<tr class="total"><td>Total</td><td class="r">${eur(v.total)}</td></tr></table>
+${b.vat ? `<div class="small mute">VAT no. ${esc(b.vat)}</div>` : `<div class="small mute">No VAT charged.</div>`}
+${b.iban ? `<div class="box"><b>Pay by bank transfer</b><div>${esc(b.name)}</div><div>IBAN: <b>${esc(b.iban)}</b></div>${b.bic ? `<div>BIC: ${esc(b.bic)}</div>` : ""}<div>Reference: <b>${esc(v.number)}</b></div></div>` : ""}
+${v.note ? `<p class="mute" style="white-space:pre-wrap">${esc(v.note)}</p>` : ""}
+<p class="small mute" style="margin-top:24px">${esc([b.address, b.email, b.phone].filter(Boolean).join(" · "))}</p>
+<div class="noprint" style="margin-top:18px"><button class="btn ghost" onclick="print()">Download / print PDF</button></div>`; }
+</script></body></html>

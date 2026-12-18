@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import { readDoc, writeDoc } from './store.js';
 
 export const GRAPH = 'https://graph.facebook.com/' + (process.env.META_GRAPH_VERSION || 'v23.0');
-export const SCOPES = ['pages_show_list', 'pages_read_engagement', 'pages_manage_posts', 'business_management', 'instagram_basic', 'instagram_content_publish'];
+export const SCOPES = ['pages_show_list', 'pages_read_engagement', 'pages_manage_posts', 'business_management', 'instagram_basic', 'instagram_content_publish', 'ads_read'];
 export const metaReady = () => !!(process.env.META_APP_ID && process.env.META_APP_SECRET);
 
 export async function graph(path, params = {}, method = 'GET') {
@@ -30,10 +30,10 @@ export async function finishConnect(code, redirectUri) {
   const me = await graph('/me', { fields: 'id,name', access_token: long.access_token });
   const pages = await graph('/me/accounts', { fields: 'id,name,access_token,instagram_business_account{id,username,profile_picture_url}', limit: '100', access_token: long.access_token });
   const list = (pages.data || []).map(p => ({ id: p.id, name: p.name, token: p.access_token, ig: p.instagram_business_account ? { id: p.instagram_business_account.id, username: p.instagram_business_account.username || '' } : null }));
-  const doc = { user: me.name, connectedAt: new Date().toISOString(), pages: list, defaultPage: (list.find(p => p.ig) || list[0] || {}).id || '' };
+  const doc = { user: me.name, connectedAt: new Date().toISOString(), userToken: long.access_token, tokenExpires: long.expires_in ? Date.now() + Number(long.expires_in) * 1000 : 0, pages: list, defaultPage: (list.find(p => p.ig) || list[0] || {}).id || '' };
   await writeDoc('meta', doc);
   return doc;
 }
 
 /** What the browser may see: no tokens. */
-export const publicMeta = m => m ? { user: m.user, connectedAt: m.connectedAt, defaultPage: m.defaultPage, pages: m.pages.map(p => ({ id: p.id, name: p.name, ig: p.ig })) } : null;
+export const publicMeta = m => m ? { user: m.user, connectedAt: m.connectedAt, tokenExpires: m.tokenExpires || 0, adsAccess: !!m.userToken, defaultPage: m.defaultPage, pages: m.pages.map(p => ({ id: p.id, name: p.name, ig: p.ig })) } : null;
